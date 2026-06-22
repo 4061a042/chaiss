@@ -33,16 +33,22 @@ def conn():
     return c
 
 def init():
-    c = conn(); c.executescript(SCHEMA); c.commit(); c.close()
+    c = conn(); c.executescript(SCHEMA)
+    for col, typ in (("moves", "TEXT"), ("game_elo", "INT")):   # 後加欄位：逐手棋譜、本局估分
+        try: c.execute(f"ALTER TABLE games ADD COLUMN {col} {typ}")
+        except sqlite3.OperationalError: pass
+    c.commit(); c.close()
 
 def upsert_game(c, g):
     c.execute("""INSERT INTO games(id,source,played_at,color,result,my_elo,opp,opp_elo,eco,url,pgn)
         VALUES(:id,:source,:played_at,:color,:result,:my_elo,:opp,:opp_elo,:eco,:url,:pgn)
-        ON CONFLICT(id) DO UPDATE SET my_elo=excluded.my_elo, result=excluded.result""", g)
+        ON CONFLICT(id) DO UPDATE SET my_elo=excluded.my_elo, result=excluded.result,
+            opp=excluded.opp, opp_elo=excluded.opp_elo, eco=excluded.eco, url=excluded.url""", g)
 
 def save_analysis(c, gid, a):
-    c.execute("UPDATE games SET accuracy=?, avg_cpl=?, quality=?, analyzed=1 WHERE id=?",
-              (a["accuracy"], a["avg_cpl"], json.dumps(a["quality"]), gid))
+    c.execute("UPDATE games SET accuracy=?, avg_cpl=?, quality=?, moves=?, game_elo=?, analyzed=1 WHERE id=?",
+              (a["accuracy"], a["avg_cpl"], json.dumps(a["quality"]),
+               json.dumps(a.get("line", [])), a.get("game_elo", 0), gid))
     c.execute("DELETE FROM mistakes WHERE game_id=?", (gid,))
     for m in a["mistakes"]:
         c.execute("""INSERT INTO mistakes(game_id,movenum,cat,category,loss,before_ev,after_ev,actual,best,fen)

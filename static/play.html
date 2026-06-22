@@ -1,0 +1,161 @@
+<!DOCTYPE html><html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>站內對弈 · Lichess</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9/assets/chessground.base.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9/assets/chessground.brown.css">
+<style>
+.pwrap{max-width:520px;margin:0 auto}
+#board{width:100%;max-width:480px;aspect-ratio:1;margin:8px auto;display:block;position:relative;border-radius:8px;overflow:hidden;box-shadow:var(--shadow)}
+.cg-wrap{position:relative;display:block;width:100%;height:100%}
+/* 用可靠的維基棋子圖（就是 lichess cburnett 那套的來源），確保一定顯示 */
+.cg-wrap piece{background-size:contain;background-repeat:no-repeat;background-position:center}
+.cg-wrap piece.white.king{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/wK.png')}
+.cg-wrap piece.white.queen{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/wQ.png')}
+.cg-wrap piece.white.rook{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/wR.png')}
+.cg-wrap piece.white.bishop{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/wB.png')}
+.cg-wrap piece.white.knight{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/wN.png')}
+.cg-wrap piece.white.pawn{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/wP.png')}
+.cg-wrap piece.black.king{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/bK.png')}
+.cg-wrap piece.black.queen{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/bQ.png')}
+.cg-wrap piece.black.rook{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/bR.png')}
+.cg-wrap piece.black.bishop{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/bB.png')}
+.cg-wrap piece.black.knight{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/bN.png')}
+.cg-wrap piece.black.pawn{background-image:url('https://chessboardjs.com/img/chesspieces/wikipedia/bP.png')}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+select,.pbtn{padding:8px 13px;border-radius:9px;border:1px solid var(--line);font-weight:700;font-size:13px;background:var(--card);cursor:pointer}
+.pbtn.go{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pbtn.red{background:var(--bad);color:#fff;border-color:var(--bad)}
+.status{font-size:15px;font-weight:700;margin:10px 0;min-height:22px}
+.off{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:16px;font-size:14px;line-height:1.7}
+.off code{background:#f1f3f6;padding:1px 6px;border-radius:5px}
+</style></head>
+<body><div class="top"><div class="row">
+  <a href="/" style="text-decoration:none;color:inherit"><span class="brand">♟️ 復盤系統</span></a>
+  <span class="sub">站內對弈（Lichess · Chessground）</span>
+  <a class="sync" href="/" style="margin-left:auto">← 回復盤</a>
+</div></div>
+<div class="wrap"><div class="pwrap" id="pwrap"><div class="loading">載入中…</div></div></div>
+
+<script type="module">
+import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9/+esm';
+const $=s=>document.querySelector(s);
+let gid=null, cur=null, cg=null, pollTimer=null, localMoves=0, seekTimer=null, seekBaseline=[];
+const movesCount=s=>(s&&s.moves)?s.moves.trim().split(/\s+/).filter(Boolean).length:0;
+
+function buildDests(legal){
+  const m=new Map();
+  for(const u of (legal||[])){ const f=u.slice(0,2),t=u.slice(2,4); if(!m.has(f))m.set(f,[]); m.get(f).push(t); }
+  return m;
+}
+async function onUserMove(orig,dest){
+  let uci=orig+dest;
+  const pc=cg.state.pieces.get(dest);
+  if(pc&&pc.role==='pawn'&&(dest[1]==='8'||dest[1]==='1')) uci+='q';
+  localMoves=movesCount(cur)+1;
+  cg.set({movable:{color:undefined,dests:new Map()}});   // 鎖住，等對手回應
+  setStatus('🤖 對手思考中…');
+  await fetch(`/api/play/move/${gid}/${uci}`,{method:'POST'});
+  await poll();
+  // 快問：連續輪詢直到輪回我（對手一動就馬上顯示），最多約 9 秒
+  let n=0;
+  while(gid && cur && cur.turn!==cur.my_color && ['started','created'].includes(cur.status) && n<10){
+    await poll(); n++;
+  }
+}
+function applyToBoard(){
+  const lm=cur.last_move?[cur.last_move.slice(0,2),cur.last_move.slice(2,4)]:undefined;
+  const myTurn=cur.turn===cur.my_color;
+  cg.set({
+    fen:cur.fen, turnColor:cur.turn, orientation:cur.my_color, lastMove:lm,
+    movable:{ free:false, color: myTurn?cur.my_color:undefined,
+              dests: myTurn?buildDests(cur.legal):new Map(), events:{after:onUserMove} }
+  });
+}
+function setStatus(t){ const e=$('#status'); if(e) e.textContent=t; }
+function statusText(){
+  if(cur.status==='mate') return cur.turn===cur.my_color?'😖 你被將死了':'🏆 你將死對手，贏了！';
+  if(['resign','timeout','outoftime','aborted'].includes(cur.status)) return '對局結束（'+cur.status+'）';
+  if(['draw','stalemate'].includes(cur.status)) return '和局';
+  return cur.turn===cur.my_color?'👉 換你走（拖曳或點擊棋子）':'🤖 對手思考中…';
+}
+async function poll(){
+  if(!gid) return;
+  const s=await fetch(`/api/play/state/${gid}`).then(r=>r.json()).catch(()=>null);
+  if(!s) return;
+  const cnt=movesCount(s), over=!['started','created'].includes(s.status);
+  if(cnt<localMoves && !over) return;            // 過時盤面：丟掉
+  localMoves=cnt; cur=s; applyToBoard(); setStatus(statusText());
+  const rb=$('#resign'); if(rb) rb.style.display=over?'none':'';
+  if(over&&pollTimer){ clearInterval(pollTimer); pollTimer=null;
+    setTimeout(()=>{ if(confirm('對局結束，回去看分析？下完的棋按「同步」就會匯入。')) location.href='/'; },400); }
+}
+function startGame(id){
+  gid=id; localMoves=0;
+  if(pollTimer) clearInterval(pollTimer);
+  if(!cg) cg=Chessground($('#board'),{ animation:{enabled:true,duration:200},
+            draggable:{enabled:true}, highlight:{lastMove:true,check:true},
+            movable:{free:false,showDests:true,events:{after:onUserMove}} });
+  poll(); pollTimer=setInterval(poll,1500);
+}
+async function newGame(){
+  const level=$('#level').value, color=$('#color').value;
+  setStatus('開新對局…');
+  const r=await fetch(`/api/play/new?level=${level}&color=${color}`,{method:'POST'}).then(x=>x.json());
+  if(!r.id){ setStatus('開局失敗，檢查 token'); return; }
+  startGame(r.id);
+}
+function stopSeek(){ if(seekTimer){clearInterval(seekTimer);seekTimer=null;} const b=$('#seek'); if(b){b.textContent='🧑 找真人對手';b.dataset.on='';} }
+async function seekHuman(){
+  const b=$('#seek');
+  if(b.dataset.on){ await fetch('/api/play/seek/cancel',{method:'POST'}); stopSeek(); setStatus('已取消配對'); return; }
+  seekBaseline=(await fetch('/api/play/games').then(r=>r.json()).catch(()=>({}))).ids||[];
+  setStatus('🔍 配對中…（找 Lichess 真人對手，最長約 2 分鐘）');
+  b.textContent='✕ 取消配對'; b.dataset.on='1';
+  await fetch('/api/play/seek?minutes=10&inc=0',{method:'POST'});
+  let tries=0; if(seekTimer) clearInterval(seekTimer);
+  seekTimer=setInterval(async()=>{
+    tries++;
+    const ids=(await fetch('/api/play/games').then(r=>r.json()).catch(()=>({}))).ids||[];
+    const fresh=ids.find(id=>!seekBaseline.includes(id));
+    if(fresh){ stopSeek(); startGame(fresh); }
+    else if(tries>65){ stopSeek(); await fetch('/api/play/seek/cancel',{method:'POST'}); setStatus('沒配到對手，再按一次試試'); }
+  },2000);
+}
+async function init(){
+  const st=await fetch('/api/play/status').then(r=>r.json());
+  if(!st.enabled){
+    $('#pwrap').innerHTML=`<div class="off"><b>站內對弈尚未啟用</b><br>
+      需要 Lichess token（只存在你本機，不會上傳）：<br>
+      1. 在 <code>~/chess-coach/app/</code> 的 <code>.env</code> 填 <code>LICHESS_TOKEN=你的token</code><br>
+      2. 跑 <code>bash start.sh</code> 重啟，重整這頁即可。</div>`;
+    return;
+  }
+  $('#pwrap').innerHTML=`
+    <div class="ctl">
+      <button class="pbtn go" id="seek">🧑 找真人對手</button>
+      <span style="color:var(--soft)">或</span>
+      <span>AI 強度</span>
+      <select id="level">
+        <option value="1" selected>最弱 ≈ 800</option>
+        <option value="2">≈ 1100</option>
+        <option value="3">≈ 1500</option>
+        <option value="4">≈ 1800</option>
+        <option value="5">≈ 2000</option>
+        <option value="6">≈ 2300</option>
+        <option value="7">≈ 2700</option>
+        <option value="8">最強 ≈ 2900</option>
+      </select>
+      <select id="color"><option value="random">隨機</option><option value="white">執白</option><option value="black">執黑</option></select>
+      <button class="pbtn" id="newg">🤖 跟 AI 開局</button>
+      <button class="pbtn red" id="resign" style="display:none">認輸</button>
+    </div>
+    <div class="status" id="status">按「找真人對手」或「跟 AI 開局」開始</div>
+    <div id="board" class="cg-wrap"></div>`;
+  $('#newg').onclick=newGame;
+  $('#seek').onclick=seekHuman;
+  $('#resign').onclick=async()=>{ if(confirm('確定認輸？')){ await fetch(`/api/play/resign/${gid}`,{method:'POST'}); poll(); } };
+  if(st.current) startGame(st.current);
+}
+init();
+</script></body></html>

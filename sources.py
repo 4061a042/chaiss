@@ -30,6 +30,16 @@ def fetch_chesscom(user, months=1):
                 url=g.get("url",""), pgn=g.get("pgn","")))
     return out
 
+_AI_ELO = {1:800, 2:1100, 3:1500, 4:1800, 5:2000, 6:2300, 7:2700, 8:2900}
+
+def _li_name(p):
+    """Lichess 玩家名稱 + 分數；對手是 AI 時回傳『Lichess AI Lv?』與近似 Elo。"""
+    u = (p.get("user", {}) or {}).get("name")
+    if u: return u, p.get("rating", 0)
+    ai = p.get("aiLevel")
+    if ai is not None: return f"Lichess AI Lv{ai}", _AI_ELO.get(ai, 1500)
+    return "?", p.get("rating", 0)
+
 def fetch_lichess(user, maxn=30):
     """Lichess 公開對局（NDJSON）。沒有帳號/沒對局就回空。"""
     try:
@@ -43,12 +53,14 @@ def fetch_lichess(user, maxn=30):
         players = g.get("players",{})
         mw = players.get("white",{}).get("user",{}).get("name","").lower() == user.lower()
         me, opp = (players.get("white",{}), players.get("black",{})) if mw else (players.get("black",{}), players.get("white",{}))
+        my_name, my_elo = _li_name(me)
+        opp_name, opp_elo = _li_name(opp)
         winner = g.get("winner")
         res = "和" if not winner else ("勝" if (winner=="white")==mw else "負")
         out.append(dict(id="li_"+g.get("id",""), source="lichess",
             played_at=int(g.get("createdAt",0)/1000),
-            color="白" if mw else "黑", result=res, my_elo=me.get("rating",0),
-            opp=(opp.get("user",{}) or {}).get("name","?"), opp_elo=opp.get("rating",0),
+            color="白" if mw else "黑", result=res, my_elo=my_elo,
+            opp=opp_name, opp_elo=opp_elo,
             eco=(g.get("opening",{}) or {}).get("name","-")[:40],
             url=f"https://lichess.org/{g.get('id','')}", pgn=g.get("pgn","")))
     return out

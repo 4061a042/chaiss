@@ -18,8 +18,17 @@ CATALOG = {
     "E中局計畫": dict(title="中局計畫：改善最差子、找對方弱點、開線",
         solution="每步問『我最差的子是哪個、怎麼改善』",
         cc="https://www.chess.com/lessons", li="https://lichess.org/study"),
+    "A掛子": dict(title="子要保護：別把子白送",
+        solution="走子前最後一眼：我這步把哪個子變成沒保護？對手能白吃嗎？",
+        cc="https://www.chess.com/puzzles", li="https://lichess.org/training"),
+    "F交換判斷": dict(title="交換判斷：別用好子換爛子、別丟回優勢",
+        solution="換子前問：誰換得更好？我換掉的是不是我最活躍的子？",
+        cc="https://www.chess.com/lessons", li="https://lichess.org/practice"),
+    "H時間管理": dict(title="時間管理：別在讀秒亂走",
+        solution="開局熟招快走、留時間給中殘局關鍵局面；讀秒先走安全步",
+        cc="https://www.chess.com/lessons", li="https://lichess.org/practice"),
 }
-ORDER = ["G殘局","B戰術","C王安全","D開局","E中局計畫"]  # 嚴重度排序（殘局收尾最痛）
+ORDER = ["G殘局","B戰術","C王安全","D開局","E中局計畫","A掛子","F交換判斷","H時間管理"]  # 嚴重度排序（殘局收尾最痛）
 
 def _now(): return int(time.time())
 

@@ -1,13 +1,873 @@
 <!DOCTYPE html><html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>♟️ 我的西洋棋復盤系統</title>
-<link rel="stylesheet" href="/static/style.css">
-</head><body>
-<div class="top"><div class="row">
-  <span class="brand">♟️ 我的西洋棋復盤系統</span>
-  <span id="substat" class="sub">載入中…</span>
-  <button id="syncBtn" class="sync">⟳ 同步最新棋局</button>
-</div></div>
-<div class="wrap" id="app"><div class="loading">讀取中…</div></div>
-<script src="/static/app.js"></script>
+<title>CHAISS · 西洋棋學習系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:'Inter','PingFang TC',system-ui,sans-serif;background:#312e2b;color:#e8e8e8;-webkit-font-smoothing:antialiased}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.anim{animation:fadeIn .22s ease both}
+::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-thumb{background:#4a4642;border-radius:9px}
+a{color:inherit}
+/* nav */
+nav{display:flex;align-items:center;gap:1px;padding:8px 16px;background:#1e1c1a;border-bottom:1px solid #3d3a37;position:sticky;top:0;z-index:100}
+.logo{display:flex;align-items:center;gap:7px;margin-right:12px}
+.logo b{font-weight:800;font-size:15px;letter-spacing:-.02em}
+.nbtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 12px;border-radius:6px;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#8a8a8a;background:none;border:none;cursor:pointer}
+.nbtn .ic{font-size:14px}
+.nbtn:hover{background:rgba(255,255,255,.05);color:#bdbdbd}
+.nbtn.on{color:#81b64c;background:rgba(129,182,76,.08)}
+.av{margin-left:auto;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#81b64c,#4d7a28);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px}
+.sync{margin-left:14px;font-size:11px;color:#6f6f6f;display:flex;align-items:center;gap:6px}
+.sync .led{width:7px;height:7px;border-radius:50%;background:#81b64c;animation:pulse 2.2s ease infinite}
+/* generic */
+.view{padding:20px 20px 60px;max-width:1000px;margin:0 auto;width:100%}
+.card{background:#272422;border:1px solid #3d3a37;border-radius:12px}
+.muted{color:#6f6f6f}.sub{color:#a0a0a0}
+h1{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.green{color:#81b64c}.red{color:#ca3431}
+.btn{border:none;border-radius:6px;cursor:pointer;font-weight:700;font-family:inherit}
+.btn.g{background:#81b64c;color:#fff}.btn.g:hover{background:#6da33e}
+.btn.o{background:#272422;border:1px solid #3d3a37;color:#a0a0a0}.btn.o:hover{background:#322e2a}
+/* tables */
+.rgt{width:100%;border-collapse:collapse;min-width:520px}
+.rgt th{font-size:11px;font-weight:600;color:#6f6f6f;padding:8px 12px;text-align:left;border-bottom:1px solid #3d3a37;text-transform:uppercase;letter-spacing:.05em}
+.rgt td{padding:10px 12px;border-bottom:1px solid #2d2a27;font-size:13px;vertical-align:middle}
+.rgt tr:last-child td{border-bottom:none}
+.rgt tr:hover td{background:rgba(255,255,255,.025)}
+.accbar{height:3px;width:36px;background:#3d3a37;border-radius:9px;overflow:hidden}
+.lnk{font-size:11px;color:#81b64c;font-weight:600;background:none;border:none;cursor:pointer;padding:4px 8px;border-radius:4px}.lnk:hover{background:rgba(255,255,255,.07)}
+/* board */
+.board{position:relative;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1;border-radius:3px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.6)}
+.sqr{position:relative;display:flex;align-items:center;justify-content:center;user-select:none}
+.sqr img{width:90%;height:90%;position:relative;z-index:2;pointer-events:none}
+.sqr .dot{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:32%;height:32%;border-radius:50%;background:rgba(0,0,0,.22);z-index:3}
+.sqr .ring{position:absolute;inset:3px;border-radius:50%;border:4px solid rgba(0,0,0,.22);z-index:3}
+.sqr .cl{position:absolute;top:2px;left:3px;font-size:9px;font-weight:700;line-height:1}
+.sqr .cf{position:absolute;bottom:2px;right:3px;font-size:9px;font-weight:700;line-height:1}
+/* board layout (board + side panel) */
+.bl{display:flex;flex-direction:column;gap:12px;align-items:center}
+@media(min-width:760px){.bl{flex-direction:row;align-items:flex-start;justify-content:center}}
+.bw{width:min(calc(100vw - 40px),470px);flex-shrink:0}
+@media(min-width:760px){.bw{width:min(calc(100vh - 220px),460px)}}
+.sp{width:100%}@media(min-width:760px){.sp{width:280px;flex-shrink:0}}
+.ev{display:none}@media(min-width:760px){.ev{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:0;width:48px;flex:none}}
+.evstrip{display:flex}@media(min-width:760px){.evstrip{display:none}}
+.ml{max-height:300px;overflow-y:auto}
+.chip{font-size:11px;padding:4px 10px;border-radius:99px;cursor:pointer;border:1px solid #3d3a37;background:#1e1c1a;color:#6f6f6f}
+.chip.on{color:#81b64c;background:#2d3a1e;border-color:#4a6030}
+.loading{padding:60px;text-align:center;color:#6f6f6f}
+</style></head>
+<body>
+<nav>
+  <div class="logo"><span style="font-size:22px">♟</span><b>CHAISS</b></div>
+  <button class="nbtn on" data-nav="dashboard"><span class="ic">▦</span>儀表板</button>
+  <button class="nbtn" data-nav="play"><span class="ic">♞</span>對局</button>
+  <button class="nbtn" data-nav="review"><span class="ic">◎</span>復盤</button>
+  <button class="nbtn" data-nav="archive"><span class="ic">🗂</span>紀錄</button>
+  <button class="nbtn" data-nav="progress"><span class="ic">📈</span>進度</button>
+  <button class="nbtn" data-nav="puzzle"><span class="ic">⊕</span>練習</button>
+  <span class="sync"><span class="led"></span><span id="syncTxt">自動同步中</span></span>
+  <div class="av">你</div>
+</nav>
+<main id="app"><div class="loading">讀取中…</div></main>
+
+<script>
+//==================== 西洋棋引擎（由設計稿移植）====================
+const FILES='abcdefgh';
+const INIT='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const CLS={ // 走法品質
+  brilliant:{label:'神之一手',sym:'!!',color:'#1baca6'},
+  best:{label:'最佳',sym:'',color:'#81b64c'}, good:{label:'良好',sym:'',color:'#81b64c'},
+  inaccuracy:{label:'失準',sym:'?!',color:'#f5d26e'}, mistake:{label:'失誤',sym:'?',color:'#f0a050'},
+  blunder:{label:'大失誤',sym:'??',color:'#ca3431'},
+};
+const clsOf=q=>CLS[String(q||'').toLowerCase()]||null;
+function pieceImg(p){const code=(p===p.toUpperCase()?'w':'b')+p.toUpperCase();return `/static/pieces/${code}.svg`;}
+function algToSq(a){return (a.charCodeAt(1)-49)*8 + (a.charCodeAt(0)-97);} // 'e2'->12
+function parseFEN(fen){
+  const [pos,turn,castling]=fen.split(' ');const board=new Array(64).fill('');
+  pos.split('/').forEach((seg,ri)=>{const br=7-ri;let f=0;for(const ch of seg){if(ch>='1'&&ch<='8')f+=+ch;else{board[br*8+f]=ch;f++;}}});
+  return {board,turn,castling:castling||'-'};
+}
+function applyMove(pos,from,to){
+  const board=[...pos.board],p=board[from];
+  if(p==='K'&&from===4&&to===6){board[5]=board[7];board[7]='';}
+  if(p==='K'&&from===4&&to===2){board[3]=board[0];board[0]='';}
+  if(p==='k'&&from===60&&to===62){board[61]=board[63];board[63]='';}
+  if(p==='k'&&from===60&&to===58){board[59]=board[56];board[56]='';}
+  // 兵升后（簡化）
+  let np=p; if(p==='P'&&to>=56)np='Q'; if(p==='p'&&to<8)np='q';
+  board[to]=np;board[from]='';
+  let c=pos.castling;
+  if(p==='K')c=c.replace('K','').replace('Q','');if(p==='k')c=c.replace('k','').replace('q','');
+  if(from===0)c=c.replace('Q','');if(from===7)c=c.replace('K','');if(from===56)c=c.replace('q','');if(from===63)c=c.replace('k','');
+  return {board,turn:pos.turn==='w'?'b':'w',castling:c||'-'};
+}
+function legal(pos,sq){
+  const {board,turn,castling}=pos,p=board[sq];if(!p)return [];
+  const w=p===p.toUpperCase();if(w!==(turn==='w'))return [];
+  const rank=Math.floor(sq/8),file=sq%8,mvs=[];
+  const add=to=>{if(to<0||to>63)return false;const t=board[to];if(t){if((t===t.toUpperCase())!==w)mvs.push(to);return false;}mvs.push(to);return true;};
+  const slide=(dr,df)=>{let r=rank+dr,f=file+df;while(r>=0&&r<8&&f>=0&&f<8){if(!add(r*8+f))break;r+=dr;f+=df;}};
+  const tp=p.toUpperCase();
+  if(tp==='P'){const d=w?1:-1,sr=w?1:6,fw=(rank+d)*8+file;
+    if(fw>=0&&fw<64&&!board[fw]){mvs.push(fw);if(rank===sr){const f2=(rank+2*d)*8+file;if(!board[f2])mvs.push(f2);}}
+    for(const df of [-1,1]){const cf=file+df;if(cf<0||cf>=8)continue;const cp=(rank+d)*8+cf;if(cp>=0&&cp<64&&board[cp]&&(board[cp]===board[cp].toUpperCase())!==w)mvs.push(cp);}}
+  if(tp==='N')for(const [dr,df] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){const r2=rank+dr,f2=file+df;if(r2>=0&&r2<8&&f2>=0&&f2<8)add(r2*8+f2);}
+  if(tp==='B'||tp==='Q'){slide(1,1);slide(1,-1);slide(-1,1);slide(-1,-1);}
+  if(tp==='R'||tp==='Q'){slide(1,0);slide(-1,0);slide(0,1);slide(0,-1);}
+  if(tp==='K'){for(const [dr,df] of [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]){const r2=rank+dr,f2=file+df;if(r2>=0&&r2<8&&f2>=0&&f2<8)add(r2*8+f2);}
+    if(w&&sq===4){if(castling.includes('K')&&!board[5]&&!board[6]&&board[7]==='R')mvs.push(6);if(castling.includes('Q')&&!board[3]&&!board[2]&&!board[1]&&board[0]==='R')mvs.push(2);}
+    if(!w&&sq===60){if(castling.includes('k')&&!board[61]&&!board[62]&&board[63]==='r')mvs.push(62);if(castling.includes('q')&&!board[59]&&!board[58]&&!board[57]&&board[56]==='r')mvs.push(58);}}
+  return mvs;
+}
+// 把 SAN 解析成目標格 + 棋子（給練習題驗證用，容錯）
+function sanTarget(san,turn){
+  if(!san)return null;const s=san.replace(/[+#!?]/g,'');
+  if(s==='O-O'||s==='0-0')return {to:turn==='w'?6:62,pt:'K'};
+  if(s==='O-O-O'||s==='0-0-0')return {to:turn==='w'?2:58,pt:'K'};
+  const m=s.match(/([a-h][1-8])(=[QRBN])?$/);if(!m)return null;
+  const to=algToSq(m[1]);const pt=/^[KQRBN]/.test(s)?s[0]:'P';
+  return {to,pt};
+}
+//==================== 盤面渲染（cburnett 棋子）====================
+function renderBoard(boardArr,opts){
+  opts=opts||{};const {sel,leg,last,onClick}=opts;
+  const L='#f0d9b5',D='#b58863',SL='#f6f669',SD='#baca2b',LL='#cdd26a',LD='#aaa23a';
+  let html='';
+  for(let i=0;i<64;i++){
+    const dr=Math.floor(i/8),dc=i%8,br=7-dr,bf=dc,sq=br*8+bf;
+    const piece=boardArr?boardArr[sq]:'';const lt=(br+bf)%2===1;const has=!!piece;
+    const isSel=sel===sq,isLeg=Array.isArray(leg)&&leg.includes(sq);
+    const isLast=last&&(last.from===sq||last.to===sq);
+    let bg=lt?L:D; if(isLast)bg=lt?LL:LD; if(isSel)bg=lt?SL:SD;
+    const coordCol=lt?D:L;
+    html+=`<div class="sqr" data-sq="${sq}" style="background:${bg};${onClick?'cursor:pointer':''}">`
+      +(has?`<img src="${pieceImg(piece)}" alt="">`:'')
+      +(isLeg&&!has?`<div class="dot"></div>`:'')
+      +(isLeg&&has?`<div class="ring"></div>`:'')
+      +(bf===0?`<span class="cl" style="color:${coordCol}">${br+1}</span>`:'')
+      +(br===0?`<span class="cf" style="color:${coordCol}">${FILES[bf]}</span>`:'')
+      +`</div>`;
+  }
+  if(opts.arrows&&opts.arrows.length){
+    const c=sq=>({x:(sq%8)+0.5,y:(7-Math.floor(sq/8))+0.5});
+    html+=`<svg viewBox="0 0 8 8" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;overflow:visible"><defs><marker id="cah" markerWidth="3.4" markerHeight="3.4" refX="2.3" refY="1.7" orient="auto"><path d="M0,0 L3.4,1.7 L0,3.4 z" fill="#1b9e4b"/></marker></defs>`
+      +opts.arrows.map(a=>{const f=c(a.from),t=c(a.to);return `<line x1="${f.x}" y1="${f.y}" x2="${t.x}" y2="${t.y}" stroke="${a.color||'#1b9e4b'}" stroke-width="0.17" stroke-linecap="round" opacity="0.9" marker-end="url(#cah)"></line>`;}).join('')+`</svg>`;
+  }
+  return html;
+}
+// 算「該走的最佳手」箭頭：在這手之前的局面上解析 best 的 from→to
+function bestArrow(g,ri){
+  const moves=g.moves||[];const cur=ri>0?moves[ri-1]:null;
+  if(!cur||!cur.best||!/mistake|blunder|inaccuracy/i.test(cur.q||''))return [];
+  const preFen=(ri>=2?moves[ri-2].fen:INIT);const mv=sanToMove(parseFEN(preFen),cur.best);
+  return mv?[{from:mv.from,to:mv.to,color:'#1b9e4b'}]:[];
+}
+function wireBoard(container,onClick){if(!onClick)return;container.querySelectorAll('.sqr').forEach(el=>el.onclick=()=>onClick(+el.dataset.sq));}
+function boardToFEN(pos){let rows=[];for(let r=7;r>=0;r--){let s='',e=0;for(let f=0;f<8;f++){const p=pos.board[r*8+f];if(!p)e++;else{if(e){s+=e;e=0;}s+=p;}}if(e)s+=e;rows.push(s);}return rows.join('/')+' '+pos.turn+' '+(pos.castling||'-')+' - 0 1';}
+function moveSan(pos,from,to){const p=pos.board[from],pt=(p||'').toUpperCase(),cap=pos.board[to],dest=FILES[to%8]+(Math.floor(to/8)+1);
+  if(pt==='K'&&Math.abs((to%8)-(from%8))===2)return (to%8)>(from%8)?'O-O':'O-O-O';
+  if(pt==='P')return (cap?FILES[from%8]+'x':'')+dest;return pt+(cap?'x':'')+dest;}
+function playMove(from,to){const p=App.play;p.hist.push(moveSan(p.pos,from,to));p.last={from,to};p.pos=applyMove(p.pos,from,to);p.sel=null;p.leg=[];p.thinking=true;render();botRespond();}
+async function botRespond(){const p=App.play;
+  try{const m=await getJSON('/api/bot/move?fen='+encodeURIComponent(boardToFEN(p.pos))+'&skill='+p.skill);
+    if(m&&m.uci){const from=algToSq(m.uci.slice(0,2)),to=algToSq(m.uci.slice(2,4));p.hist.push(m.san);p.last={from,to};p.pos=applyMove(p.pos,from,to);}
+    if(m&&m.over){p.over=true;p.result=m.result||'結束';}
+  }catch(e){}
+  p.thinking=false;render();}
+//==================== 資料層 ====================
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json();}
+const DEMO_OV={stats:{total:5,w:2,l:2,d:1,elo:588,peak:673},
+  curve:[{day:'6/18',elo:564},{day:'6/19',elo:572},{day:'6/20',elo:580},{day:'6/21',elo:585},{day:'6/22',elo:588}],
+  strengths:{avg_accuracy:76,best_share:51,clean_games:43,analyzed:5},
+  rules:[{id:'r1',title:'贏棋收不掉（殘局技術）',status:'🔴未掌握',solution:'王+車殺單王練到15手內',times_seen:2,clean_streak:0}],
+  top:{title:'學會王+車殺單王',status:'🔴未掌握',times_seen:2},
+  recent:[{id:'demo1',source:'chess.com',opp:'Lollonozoro',opp_elo:571,color:'黑',result:'勝',eco:'Réti',accuracy:76,day:'06/22',played_at:0,
+    quality:{Best:6,Good:0,Inaccuracy:1,Mistake:2,Blunder:0},
+    moves:[{n:1,side:'w',mine:false,san:'Nf3',uci:'g1f3',evw:0.2,fen:'rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1',q:null,best:null,loss:null},
+           {n:1,side:'b',mine:true,san:'d5',uci:'d7d5',evw:0.1,fen:'rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 2',q:'best',best:null,loss:null}],
+    mistakes:[{movenum:9,cat:'Mistake',category:'B戰術',loss:120,before:0.4,after:-0.8,actual:'O-O-O',best:'exf4',fen:'3K4/r7/3k4/8/8/8/8/8'}]}]};
+const DEMO_GAMES=DEMO_OV.recent.map((g,i)=>({...g,id:g.id,analyzed:1,my_elo:588}));
+//==================== 狀態 ====================
+const App={ov:null,games:null,sc:'dashboard',
+  play:{pos:null,sel:null,leg:[],last:null,hist:[],skill:5,thinking:false,over:false,result:null},
+  rev:{gi:0,ri:0,explore:null}, prog:{week:0,weekly:null,loading:false},
+  arch:{cache:{},open:null},
+  pz:{list:[],i:0,st:'thinking',hints:0,sel:null,leg:[],last:null,pos:null}};
+
+async function load(){
+  try{
+    App.ov=await getJSON('/api/overview');
+    App.games=await getJSON('/api/games');
+    document.getElementById('syncTxt').textContent='已同步 · '+(App.games.length)+' 局';
+  }catch(e){
+    App.ov=DEMO_OV;App.games=DEMO_GAMES;
+    document.getElementById('syncTxt').textContent='離線預覽（demo）';
+  }
+  rebuildPuzzles();
+  App.play.pos=parseFEN(INIT);
+  render();
+  backgroundSync();           // 載入後自動背景同步（無按鈕）
+}
+function rebuildPuzzles(){
+  App.pz.list=[];
+  const weight=cat=>((App.ov.rules||[]).find(r=>r.category===cat)||{}).times_seen||1;
+  (App.ov.recent||[]).forEach(g=>(g.mistakes||[]).filter(m=>/mistake|blunder/i.test(m.cat)).forEach(m=>{
+    App.pz.list.push({fen:m.fen,bad:m.actual,best:m.best,concept:m.category||'戰術',opp:g.opp,_w:weight(m.category),ev:m.before,gid:g.id,movenum:m.movenum,
+      title:`第 ${m.movenum} 手 — 找出比 ${m.actual} 更好的一步`,
+      desc:`對 ${g.opp} 這盤，你走了 ${m.actual}（${clsOf(m.cat)?clsOf(m.cat).label:m.cat}）。回到這個局面，找出更好的一步。`,
+      alt:`引擎建議 ${m.best}。評估從 ${fmtEv(m.before)} 變成 ${fmtEv(m.after)}（丟了約 ${(m.loss/100).toFixed(1)}）。`});
+  }));
+  App.pz.list.sort((a,b)=>b._w-a._w);   // 重複病灶優先
+}
+function gotoPuzzle(opts){
+  opts=opts||{};let idx=-1;
+  if(opts.key){const p=opts.key.split('|');idx=App.pz.list.findIndex(x=>x.gid===p[0]&&String(x.movenum)===p[1]);}
+  else if(opts.cat){idx=App.pz.list.findIndex(x=>x.concept===opts.cat);}
+  if(idx<0)idx=0;
+  App.pz.i=idx;Object.assign(App.pz,{st:'thinking',hints:0,sel:null,leg:[],last:null,pos:null});go('puzzle');
+}
+async function backgroundSync(){
+  if(!App.games)return;       // demo 模式不背景同步
+  const tx=document.getElementById('syncTxt');
+  try{
+    tx.textContent='背景同步中…';
+    const r=await fetch('/api/sync?limit=2',{method:'POST'}).then(x=>x.json());
+    App.ov=await getJSON('/api/overview');App.games=await getJSON('/api/games');rebuildPuzzles();
+    tx.textContent='已同步 · '+App.games.length+' 局'+(r&&r.analyzed?`（+${r.analyzed} 新分析）`:'');
+    if(App.sc==='dashboard')render();
+  }catch(e){ if(App.games)tx.textContent='已同步 · '+App.games.length+' 局'; }
+}
+//==================== 工具 ====================
+function fmtEv(e){if(e==null)return '—';return e>0?'+'+(+e).toFixed(1):(+e).toFixed(1);}
+function dayLabel(ts){if(!ts)return '';const d=new Date(ts*1000),now=new Date('2026-06-22T23:00:00');
+  const diff=Math.floor((now-d)/86400000);if(diff<=0)return '今天';if(diff===1)return '昨天';if(diff<7)return diff+'天前';
+  return (d.getMonth()+1)+'/'+d.getDate();}
+function sparkPts(arr){if(!arr.length)return '';const mn=Math.min(...arr),rg=Math.max(...arr)-mn||1;
+  return arr.map((e,i)=>`${(i/(arr.length-1||1)*180).toFixed(1)},${(36-((e-mn)/rg)*30).toFixed(1)}`).join(' ');}
+function resColor(r){return r==='勝'?'#81b64c':r==='負'?'#ca3431':'#a8a8a8';}
+function platStats(src){const gs=(App.games||[]).filter(g=>g.source===src);if(!gs.length)return null;
+  const w=gs.filter(g=>g.result==='勝').length,l=gs.filter(g=>g.result==='負').length,d=gs.filter(g=>g.result==='和').length;
+  const accs=gs.filter(g=>g.accuracy).map(g=>g.accuracy);
+  const sorted=[...gs].sort((a,b)=>(a.played_at||0)-(b.played_at||0));
+  return {n:gs.length,elo:sorted[sorted.length-1].my_elo,win:Math.round(w*100/(w+l+d||1))+'%',
+    acc:accs.length?(accs.reduce((x,y)=>x+y,0)/accs.length).toFixed(1):'—',
+    spark:sparkPts(sorted.slice(-12).map(g=>g.my_elo))};}
+//==================== 復盤建議產生器（純前端、確定性）====================
+const CAT_META={
+  'A掛子':{color:'#ca3431',verb:'把子白送'},'B戰術':{color:'#f0a050',verb:'沒掃對手破綻/漏戰術'},
+  'C王安全':{color:'#e0726a',verb:'王沒顧好'},'D開局':{color:'#6fa8dc',verb:'開局沒按原則'},
+  'E中局計畫':{color:'#b58df0',verb:'沒計畫亂走'},'F交換判斷':{color:'#f5d26e',verb:'換子吃虧/丟回優勢'},
+  'G殘局':{color:'#1baca6',verb:'殘局亂送/收不掉'},'H時間管理':{color:'#8a8a8a',verb:'時間壓力下亂走'},
+};
+const stageOf=mv=>mv<=12?'開局':mv<=32?'中局':'殘局';
+const isMiss=m=>/mistake|blunder/i.test(m.cat||'');
+function qualityBar(q){
+  const segs=[['Best','#81b64c'],['Good','#5b8c3a'],['Inaccuracy','#f5d26e'],['Mistake','#f0a050'],['Blunder','#ca3431']];
+  const tot=segs.reduce((s,x)=>s+(q[x[0]]||0),0)||1;
+  return `<div style="display:flex;height:7px;border-radius:4px;overflow:hidden;background:#1e1c1a">`+segs.map(x=>`<div style="width:${(q[x[0]]||0)*100/tot}%;background:${x[1]}"></div>`).join('')+`</div>`;
+}
+function gameEloBadge(g){
+  const ge=g.game_elo||0,acctElo=(App.ov.stats||{}).elo||0,diff=(ge&&acctElo)?ge-acctElo:0;
+  const arr=(App.ov.recent||[]).filter(x=>x.game_elo).slice(0,5).map(x=>x.game_elo);
+  const avg=arr.length?Math.round(arr.reduce((a,b)=>a+b,0)/arr.length):ge;
+  const worst=(g.mistakes||[])[0],worstCat=worst?worst.category:null;
+  let verdict=null,text;
+  if(g.result==='負'&&ge&&ge>=avg){verdict='good';text=`雖敗猶榮：這盤打出 ${ge}，高於近期均值 ${avg}。是對手強或運氣，不是你退步。`;}
+  else if(g.result==='勝'&&ge&&ge<avg){verdict='warn';text=`贏得僥倖：贏了，但這盤品質 ${ge} 低於近期 ${avg}。別被結果騙，漏分在 ${worstCat||'收尾'}。`;}
+  else text=ge?`這盤表現像 ${ge}，${diff>=0?'比帳號高':'比帳號低'} ${Math.abs(diff)} 分。${worstCat?'漏分在 '+worstCat:'發揮穩定'}。`:'這盤尚未分析。';
+  return {ge,diff,avg,worstCat,verdict,text};
+}
+function factLine(g){
+  const moves=g.moves||[],qi=moves.findIndex(m=>/^Qx[a-h][1-8]/.test(m.san||'')&&m.n<=8);
+  if(qi>=0)return `第 ${moves[qi].n} 手換后 → 無后殘局。子力相當，比誰少犯錯。`;
+  return `${g.eco||'開局'} · 子力相當，勝負看誰少犯錯。`;
+}
+const TRAIN={
+  'A掛子':{tip:'走子前最後一眼：我這步把哪個子變沒保護？對手能白吃嗎？',links:[['Lichess 抓送子','https://lichess.org/training/hangingPiece'],['chess.com 戰術','https://www.chess.com/puzzles']]},
+  'B戰術':{tip:'對手一動先做三秒掃描——他露了什麼子、有沒有將軍/吃子/雙叉/牽制——再想自己要幹嘛。',links:[['Lichess 雙叉','https://lichess.org/training/fork'],['Lichess 牽制','https://lichess.org/training/pin'],['Lichess 閃擊','https://lichess.org/training/discoveredAttack']]},
+  'C王安全':{tip:'開局兩輕子出來就入堡；隨時盯 f2/f7 弱格與己方王前的開放線。',links:[['Lichess 王翼攻擊','https://lichess.org/training/kingsideAttack'],['chess.com 課程','https://www.chess.com/lessons']]},
+  'D開局':{tip:'前 8 手以發展為主：搶中心、輕子出動、同一子別動第三次、別太早走 f6。',links:[['Lichess 開局','https://lichess.org/opening'],['chess.com 開局','https://www.chess.com/openings']]},
+  'E中局計畫':{tip:'每步問「我最差的子是哪個、怎麼改善」「對方弱點在哪、哪條線能開」。',links:[['Lichess 研究','https://lichess.org/study'],['chess.com 課程','https://www.chess.com/lessons']]},
+  'F交換判斷':{tip:'換子前問：誰換得更好？我換掉的是不是最活躍的子？換完優勢還在嗎？',links:[['Lichess 戰術','https://lichess.org/training'],['chess.com 課程','https://www.chess.com/lessons']]},
+  'G殘局':{tip:'>+3 先簡化換子；殘局每步問「我的王安全嗎、兵能不能進后、對方有沒有反擊」。基本殺王(王+車/王+后)練到 15 手內。',links:[['Lichess 殘局練習','https://lichess.org/practice'],['chess.com 殘局','https://www.chess.com/practice/endgames']]},
+  'H時間管理':{tip:'開局熟招快走，留時間給中殘局關鍵局面；讀秒先走安全步別亂送。',links:[['Lichess 對弈','https://lichess.org'],['chess.com 對弈','https://www.chess.com/play']]},
+};
+function strengthLine(g){
+  const moves=g.moves||[],q=g.quality||{},tot=Object.values(q).reduce((a,b)=>a+b,0)||1,bs=Math.round((q.Best||0)*100/tot);
+  const goods=moves.filter(m=>m.mine&&/best/i.test(m.q||'')&&m.n>=6).slice(0,3).map(m=>`第${m.n}手 ${m.san}`);
+  return `這盤 <b>${q.Best||0}</b> 步走在引擎首選（最佳率 ${bs}%）。${goods.length?'像 <b style="color:#a0c870">'+goods.join('、')+'</b> 都是準確的好手。':''}${bs>=50?' 多數步都對，漏分集中在少數幾手，不是整體亂走。':' 最佳率還不高，先把上面的轉折點看懂。'}`;
+}
+function findMoveRi(g,mv){const moves=g.moves||[];
+  const i=moves.findIndex(m=>m.n===mv.movenum&&(m.san||'').replace(/[+#]/g,'')===(mv.actual||'').replace(/[+#]/g,''));
+  return i>=0?i+1:Math.min(moves.length,(mv.movenum||1)*2);}
+function turningPoints(g){
+  const ms=(g.mistakes||[]).filter(isMiss).slice().sort((a,b)=>b.loss-a.loss).slice(0,3).sort((a,b)=>a.movenum-b.movenum);
+  return ms.map(m=>({ri:findMoveRi(g,m),movenum:m.movenum,actual:m.actual,best:m.best,before:m.before,after:m.after,loss:m.loss,cat:m.category,
+    gid:g.id}));
+}
+function weaknesses(g){
+  const byCat={};(g.mistakes||[]).filter(isMiss).forEach(m=>{const o=byCat[m.category]=byCat[m.category]||{cat:m.category,loss:0,n:0,moves:[]};o.loss+=m.loss;o.n++;o.moves.push(m);});
+  const rep=new Set((App.ov.rules||[]).filter(r=>r.times_seen>=2).map(r=>r.category));
+  return Object.values(byCat).sort((a,b)=>b.loss-a.loss).map(w=>({...w,color:(CAT_META[w.cat]||{}).color||'#888',verb:(CAT_META[w.cat]||{}).verb||'',
+    repeat:rep.has(w.cat),seen:((App.ov.rules||[]).find(r=>r.category===w.cat)||{}).times_seen||w.n,
+    examples:w.moves.slice().sort((a,b)=>b.loss-a.loss).slice(0,2).map(m=>`第${m.movenum}手 ${m.actual}（該走 ${m.best}，丟${(m.loss/100).toFixed(1)}）`)}));
+}
+function sanToMove(pos,san){
+  if(!san)return null;const s=san.replace(/[+#!?]/g,'');
+  if(s==='O-O'||s==='0-0')return pos.turn==='w'?{from:4,to:6}:{from:60,to:62};
+  if(s==='O-O-O'||s==='0-0-0')return pos.turn==='w'?{from:4,to:2}:{from:60,to:58};
+  const mm=s.match(/^([KQRBN]?)([a-h]?)([1-8]?)x?([a-h][1-8])(=[QRBN])?$/);if(!mm)return null;
+  const pt=mm[1]||'P',ff=mm[2],fr=mm[3],to=algToSq(mm[4]),w=pos.turn==='w';
+  for(let sq=0;sq<64;sq++){const p=pos.board[sq];if(!p||p.toUpperCase()!==pt||(p===p.toUpperCase())!==w)continue;
+    if(ff&&FILES[sq%8]!==ff)continue;if(fr&&String(Math.floor(sq/8)+1)!==fr)continue;
+    if(legal(pos,sq).includes(to))return {from:sq,to};}
+  return null;
+}
+function sectCard(title,body,opts){opts=opts||{};
+  return `<div class="card" style="margin-bottom:10px;${opts.grad?'background:linear-gradient(135deg,#2d3a1e,#202e12);border-color:#4a6030;':''}">
+    <div style="padding:11px 15px;font-size:12px;font-weight:700;color:${opts.accent||'#a0a0a0'};border-bottom:1px solid #3d3a37">${title}</div>
+    <div style="padding:13px 15px">${body}</div></div>`;
+}
+function reviewReport(g){
+  const gid=g.id;let guessed=null;try{guessed=localStorage.getItem('chaiss_guess_'+gid);}catch(e){}
+  const ms=(g.mistakes||[]).filter(isMiss),realStage=ms[0]?stageOf(ms[0].movenum):null;
+  let guessHTML;
+  if(!guessed)guessHTML=`<div style="font-size:13px;margin-bottom:10px">你覺得這盤<b>最爛一手</b>在哪個階段？（先猜再看，學最快）</div>
+    <div style="display:flex;gap:8px">${['開局','中局','殘局'].map(s=>`<button class="btn o gbtn" data-guess="${s}" style="flex:1;padding:9px;font-size:13px">${s}</button>`).join('')}</div>`;
+  else{const okg=guessed===realStage;guessHTML=`<div style="font-size:13px;color:${okg?'#81b64c':'#e8b06a'}">${okg?'✅ 猜對了！':'🤔 不是喔'} — 你猜 <b>${guessed}</b>，最大失誤其實在 <b>${realStage||'—'}</b>（第${ms[0]?ms[0].movenum:'?'}手）。${okg?'你對弱點有感覺。':'記住：常以為錯在某段，其實在另一段。'}</div>`;}
+  const tps=turningPoints(g);
+  const tpHTML=tps.length?tps.map((t,i)=>`<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #2d2a27">
+    <span style="flex:none;width:20px;height:20px;border-radius:50%;background:#3a1c1c;color:#e07a6a;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px">${i+1}</span>
+    <div style="flex:1"><div style="font-size:13px">第 <b>${t.movenum}</b> 手 你走 <b style="color:#d8b0a8">${t.actual}</b> — 評估 ${fmtEv(t.before)} → <b>${fmtEv(t.after)}</b>（丟 ${(t.loss/100).toFixed(1)}）</div>
+      <div style="font-size:12px;color:#a0c870;margin-top:2px">💡 該走 <b>${t.best}</b> · ${t.cat}（${(CAT_META[t.cat]||{}).verb||''}）</div></div>
+    <button class="btn o jumpb" data-ri="${t.ri}" style="flex:none;padding:5px 10px;font-size:11px;white-space:nowrap">看這手 →</button></div>`).join(''):'<div style="font-size:13px;color:#6f6f6f">這盤沒有失誤級轉折，發揮平穩 🎉</div>';
+  const ws=weaknesses(g);
+  const wHTML=ws.length?ws.map(w=>`<div style="padding:9px 0;border-bottom:1px solid #2d2a27">
+    <div style="display:flex;gap:8px;align-items:center"><span style="width:8px;height:8px;border-radius:50%;background:${w.color};flex-shrink:0"></span>
+      <b style="font-size:13px">${w.cat}</b><span style="font-size:12px;color:#a0a0a0">${w.verb}</span>
+      <span style="margin-left:auto;font-size:12px;color:#ca3431">-${(w.loss/100).toFixed(1)}</span>${w.repeat?`<span style="font-size:11px;color:#e8b06a;font-weight:700;margin-left:6px">🔁${w.seen}</span>`:''}</div>
+    ${w.examples.length?`<div style="font-size:12px;color:#a0a0a0;margin:5px 0 0 16px">${w.examples.join('；')}</div>`:''}
+    <div style="font-size:11px;color:#7fa06a;margin:3px 0 0 16px">→ ${(TRAIN[w.cat]||{}).tip||''}</div></div>`).join(''):'<div style="font-size:13px;color:#81b64c">這盤沒有失誤級漏洞 🎉</div>';
+  const top=App.ov.top,tr=top?(TRAIN[top.category]||{}):{};let ackHTML;
+  if(top){const committed=top.status?!top.status.includes('🔴'):false;
+    ackHTML=`<div style="font-size:15px;font-weight:700;margin-bottom:6px;color:#e8e8e8">「${top.solution}」</div>
+      <div style="font-size:12px;color:#a0c870;margin-bottom:4px">具體做法：${tr.tip||top.solution}</div>
+      <div style="font-size:11px;color:#7fa06a;margin-bottom:10px">為什麼是它：這類錯（${top.category}）你累計犯了 ${top.times_seen} 次，是現在最大的卡分點。</div>`+
+      (committed?`<div style="font-size:12px;color:#81b64c">✅ 已承諾 · 連續乾淨 ${top.clean_streak||0}/3 盤就畢業</div>`
+        :`<button class="btn g ackb" data-ack="${top.id}" style="width:100%;padding:11px;font-size:13px">✅ 我懂了，下次注意</button>`);}
+  else ackHTML='<div style="font-size:13px;color:#81b64c">目前沒有未掌握的規則 🎉</div>';
+  const trainHTML=top?`<div style="font-size:13px;line-height:1.9;color:#c5c5c5">☐ 學「${top.title}」<br>☐ 練 ${top.category} 對應主題（下面連結直達）</div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      ${(tr.links||[]).map(l=>`<a class="btn o" href="${l[1]}" target="_blank" style="padding:7px 12px;font-size:12px;text-decoration:none">${l[0]} ↗</a>`).join('')}
+      <button class="btn g pzcat" data-pzcat="${top.category}" style="padding:7px 12px;font-size:12px">去練這類失誤 →</button></div>`:'—';
+  const dbHTML=ms.length?ms.map(m=>`<div style="display:flex;gap:8px;font-size:12px;color:#a0a0a0;padding:3px 0"><span style="color:${(CAT_META[m.category]||{}).color||'#888'}">●</span>${m.category} · 第${m.movenum}手 ${m.actual} · <span style="color:#ca3431">-${m.loss}cp</span></div>`).join(''):'<div style="font-size:12px;color:#6f6f6f">本局無失誤入庫</div>';
+  return `<div style="max-width:760px;margin:20px auto 0">
+    <div style="font-size:13px;font-weight:700;color:#81b64c;margin-bottom:10px">📋 這盤復盤報告（照模板 7 點 · 目標 5 分鐘走完）</div>
+    ${sectCard('🎯 先猜再看',guessHTML,{accent:'#e8b06a'})}
+    ${sectCard('① 棋盤事實',`<div style="font-size:13px;color:#c5c5c5">${factLine(g)}</div>`)}
+    ${sectCard('② 三個轉折點（依手數順序）',tpHTML)}
+    ${sectCard('③ 你下得好的地方',`<div style="font-size:13px;color:#a0c870">${strengthLine(g)}</div>`,{accent:'#81b64c'})}
+    ${sectCard('④ 你的主要漏洞',wHTML)}
+    ${sectCard('⑤ 本局最重要的下次規則',ackHTML,{grad:true,accent:'#81b64c'})}
+    ${sectCard('⑥ 訓練任務',trainHTML)}
+    ${sectCard('⑦ 錯誤資料庫紀錄',dbHTML)}
+  </div>`;
+}
+//==================== 視圖：儀表板 ====================
+function vDashboard(){
+  const cc=platStats('chess.com'),li=platStats('lichess');
+  const st=App.ov.stats||{},str=App.ov.strengths||{};
+  const card=(name,p,fallbackElo)=>{
+    if(!p)return `<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:center;min-height:150px;color:#6f6f6f">
+      <div style="font-size:13px;font-weight:700;color:#a0a0a0">${name}</div><div style="font-size:12px">尚未連結</div></div>`;
+    return `<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:7px"><div style="width:7px;height:7px;border-radius:50%;background:#81b64c"></div>
+        <span style="font-size:12px;font-weight:700;color:#a0a0a0">${name}</span></div>
+        <span style="font-size:11px;color:#6f6f6f">${p.n} 局</span></div>
+      <div style="display:flex;align-items:flex-end;gap:8px"><span style="font-size:34px;font-weight:800;letter-spacing:-.04em;line-height:1">${p.elo}</span></div>
+      <div style="display:flex;gap:16px">
+        <div><div style="font-size:10px;font-weight:600;color:#6f6f6f;text-transform:uppercase">勝率</div><div style="font-size:16px;font-weight:700;margin-top:2px">${p.win}</div></div>
+        <div><div style="font-size:10px;font-weight:600;color:#6f6f6f;text-transform:uppercase">精確度</div><div style="font-size:16px;font-weight:700;margin-top:2px">${p.acc}%</div></div>
+      </div>
+      <div style="background:#1e1c1a;border-radius:6px;padding:6px 8px">
+        <div style="font-size:10px;font-weight:600;color:#6f6f6f;margin-bottom:4px">ELO 成長曲線</div>
+        <svg width="100%" height="40" viewBox="0 0 180 40" preserveAspectRatio="none" style="display:block;overflow:visible">
+          <polyline points="${p.spark}" fill="none" stroke="#81b64c" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+      </div></div>`;
+  };
+  const top=App.ov.top;
+  const rows=(games,lim)=>games.slice(0,lim).map((g,idx)=>{
+    const c=resColor(g.result);
+    return `<tr><td style="font-weight:600">${g.opp||'—'}</td>
+      <td class="sub">${(g.eco||'').slice(0,18)}</td><td class="sub">${g.color||''}</td>
+      <td><div style="display:flex;align-items:center;gap:6px"><div class="accbar"><div style="height:100%;background:${c};width:${g.accuracy||0}%"></div></div>
+      <span style="font-size:12px;color:#a0a0a0">${g.accuracy||'—'}%</span></div></td>
+      <td><span style="font-weight:700;font-size:13px;color:${c}">${g.result}</span></td>
+      <td class="muted" style="font-size:12px">${g.source}</td><td class="muted" style="font-size:12px">${dayLabel(g.played_at)}</td>
+      <td>${g.analyzed?`<button class="lnk" data-review="${g.id}">復盤</button>`:'<span class="muted" style="font-size:11px">待分析</span>'}</td></tr>`;
+  }).join('');
+  const reviewable=(App.ov.recent||[]).filter(g=>g.moves&&g.moves.length);
+  return `<div class="view anim">
+    <div style="margin-bottom:18px"><h1>你好！準備好下棋了嗎？</h1>
+      <p style="font-size:12px;color:#6f6f6f;margin-top:4px">2026 年 6 月 22 日 · 目前 ELO <b style="color:#e8e8e8">${st.elo||'—'}</b> · 生涯最高 ${st.peak||'—'} · 平均精確度 ${str.avg_accuracy||'—'}%</p></div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:14px">${card('chess.com',cc)}${card('lichess.org',li)}</div>
+    ${top?`<div style="background:linear-gradient(135deg,#2d3a1e,#202e12);border:1px solid #4a6030;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:14px;margin-bottom:14px">
+      <span style="font-size:26px">🧩</span><div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:700;color:#81b64c">今天最該補的一件事</div>
+        <div style="font-size:12px;color:#a0c870;margin-top:2px"><b style="color:#e8e8e8">${top.title}</b> · 累計 ${top.times_seen} 次</div></div>
+      <button class="btn g" data-nav="puzzle" style="padding:8px 16px;font-size:13px;white-space:nowrap">開始練習 →</button></div>`:''}
+    <div class="card" style="overflow:hidden;margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #3d3a37">
+        <span style="font-size:13px;font-weight:700">最近對局</span><span style="font-size:11px;color:#6f6f6f">最近 5 筆</span></div>
+      <div style="overflow-x:auto"><table class="rgt"><thead><tr><th>對手</th><th>開局</th><th>執子</th><th>精確度</th><th>結果</th><th>平台</th><th>日期</th><th></th></tr></thead>
+        <tbody>${rows(App.games||[],5)}</tbody></table></div></div>
+    <div class="card" style="overflow:hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #3d3a37">
+        <div><span style="font-size:13px;font-weight:700">全部對局紀錄</span><span style="font-size:11px;color:#6f6f6f;margin-left:8px">共 ${(App.games||[]).length} 筆</span></div></div>
+      <div style="overflow-x:auto;max-height:420px"><table class="rgt"><thead><tr><th>對手</th><th>開局</th><th>執子</th><th>精確度</th><th>結果</th><th>平台</th><th>日期</th><th></th></tr></thead>
+        <tbody>${rows(App.games||[],40)}</tbody></table></div></div>
+  </div>`;
+}
+//==================== 視圖：對局（本機互動 + 連到 /play）====================
+function vPlay(){
+  const p=App.play;
+  const skills=[{k:2,n:'入門'},{k:5,n:'普通'},{k:9,n:'進階'},{k:14,n:'高手'}];
+  const status=p.over?('🏁 '+(p.result==='1-0'?'你贏了！':p.result==='0-1'?'你輸了':p.result||'結束')):
+    (p.thinking?'Stockfish 思考中…':'輪到你（白）— 點白棋再點目標格');
+  return `<div class="view anim" style="max-width:900px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;flex-wrap:wrap">
+      <div><h1 style="font-size:15px">站內對弈 · 你（白）vs Stockfish</h1><p style="font-size:12px;color:#6f6f6f;margin-top:2px">直接在站內下，下完去復盤分析。難度：</p></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${skills.map(s=>`<button class="chip ${p.skill===s.k?'on':''}" data-skill="${s.k}">${s.n}</button>`).join('')}
+        <button class="btn o" id="newGame" style="padding:6px 12px;font-size:12px">＋ 新對局</button></div></div>
+    <div class="bl"><div class="bw">
+      <div style="display:flex;align-items:center;gap:8px;padding:6px 2px;margin-bottom:6px">
+        <div style="width:26px;height:26px;border-radius:50%;background:#1c1c1c;border:2px solid #3d3a37;display:flex;align-items:center;justify-content:center"><img src="/static/pieces/bN.svg" style="width:17px"></div>
+        <div><div style="font-size:13px;font-weight:600">Stockfish</div><div style="font-size:11px;color:#6f6f6f">難度 ${p.skill}</div></div>
+        ${p.thinking?'<div style="margin-left:auto;width:8px;height:8px;border-radius:50%;background:#f0a050;animation:pulse 1.2s infinite"></div>':''}</div>
+      <div class="board" id="playBoard"></div>
+      <div style="display:flex;align-items:center;gap:8px;padding:6px 2px;margin-top:6px">
+        <div style="width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#81b64c,#4d7a28);display:flex;align-items:center;justify-content:center"><img src="/static/pieces/wP.svg" style="width:17px"></div>
+        <div><div style="font-size:13px;font-weight:600">你</div><div style="font-size:11px;color:#6f6f6f">白方</div></div>
+        <div style="margin-left:auto;font-size:13px;font-weight:700;color:${p.over?'#81b64c':p.thinking?'#f0a050':'#a0c870'}">${status}</div></div>
+    </div>
+    <div class="sp"><div class="card" style="padding:14px">
+      <div style="font-size:11px;font-weight:600;color:#6f6f6f;text-transform:uppercase;margin-bottom:8px">走法記錄 · ${p.hist.length} 步</div>
+      <div style="font-size:13px;line-height:2;font-family:monospace;color:#c5c5c5;min-height:120px;max-height:300px;overflow-y:auto">${p.hist.length?p.hist.map((m,i)=>`${i%2===0?'<span style="color:#6f6f6f">'+(i/2+1)+'.</span> ':''}${m} `).join(''):'<span style="color:#6f6f6f;font-style:italic">你先走 — 點白棋再點目標格</span>'}</div>
+      ${p.over?`<button class="btn g" id="newGame2" style="width:100%;padding:9px;font-size:13px;margin-top:10px">再來一局</button>`:`<button class="btn o" id="resign" style="width:100%;padding:8px;font-size:12px;margin-top:10px;color:#ca3431">投降</button>`}
+    </div></div></div></div>`;
+}
+//==================== 視圖：復盤（真逐步重播）====================
+function vReview(){
+  const reviewable=(App.ov.recent||[]).filter(g=>g.moves&&g.moves.length);
+  if(!reviewable.length)return `<div class="view anim"><div class="loading">還沒有已分析的對局可復盤。先去同步/分析幾盤。</div></div>`;
+  const gi=Math.min(App.rev.gi,reviewable.length-1);const g=reviewable[gi];
+  const moves=g.moves;const ri=Math.max(0,Math.min(App.rev.ri,moves.length));
+  const cur=ri>0?moves[ri-1]:null;
+  const fen=cur?cur.fen:INIT;const pos=parseFEN(fen);
+  let last=null;if(cur&&cur.uci&&cur.uci.length>=4)last={from:algToSq(cur.uci.slice(0,2)),to:algToSq(cur.uci.slice(2,4))};
+  const ev=cur&&cur.evw!=null?cur.evw:0.2;const ebp=Math.max(5,Math.min(95,50-ev*10));
+  const cl=cur?clsOf(cur.q):null;
+  const q=g.quality||{};const badge=gameEloBadge(g);
+  // 走法清單（白/黑配對）
+  const userMoves=moves; let pairs=[];
+  for(let i=0;i<userMoves.length;i+=2){const wm=userMoves[i],bm=userMoves[i+1];pairs.push({num:Math.floor(i/2)+1,w:wm,b:bm,wi:i+1,bi:i+2});}
+  const mvBtn=(m,idx)=>{if(!m)return '<span style="flex:1"></span>';const c=clsOf(m.q);const act=ri===idx;
+    return `<button data-ri="${idx}" style="flex:1;text-align:left;padding:6px 8px;font-size:13px;font-family:monospace;font-weight:${act?700:400};color:${act?'#81b64c':'#c5c5c5'};background:${act?'rgba(129,182,76,.1)':'transparent'};border:none;cursor:pointer;display:flex;gap:4px;align-items:center">${m.san}${c&&c.sym?`<span style="font-size:11px;color:${c.color};font-weight:700">${c.sym}</span>`:''}</button>`;};
+  const cmt=cur?moveComment(cur,g):`起始局面 · ${g.eco||''}。白方控制中心，雙方發展棋子。`;
+  const gpick=reviewable.map((gg,i)=>`<button class="chip ${i===gi?'on':''}" data-gi="${i}">${gg.opp} ${gg.result}</button>`).join('');
+  return `<div class="view anim" style="max-width:1000px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap">
+      <div><h1 style="font-size:15px">復盤 · vs ${g.opp} · ${g.result}</h1>
+        <p style="font-size:12px;color:#6f6f6f;margin-top:2px">${g.day||''} · ${g.eco||''} · 精確度 ${g.accuracy||'—'}%</p></div>
+      <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${gpick}</div></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;background:#272422;border:1px solid #3d3a37;border-radius:8px;padding:12px 16px;margin-bottom:14px">
+      <div style="display:flex;flex-direction:column;gap:1px">
+        <span style="font-size:10px;color:#6f6f6f;text-transform:uppercase;letter-spacing:.05em">這盤表現 Elo</span>
+        <div style="display:flex;align-items:baseline;gap:6px"><span style="font-size:24px;font-weight:800;letter-spacing:-.02em">${badge.ge||'—'}</span>
+          ${badge.diff?`<span style="font-size:12px;font-weight:700;color:${badge.diff>=0?'#81b64c':'#ca3431'}">${badge.diff>=0?'▲':'▼'}${Math.abs(badge.diff)}</span>`:''}</div></div>
+      <div style="width:1px;height:34px;background:#3d3a37"></div>
+      <div style="min-width:150px;display:flex;flex-direction:column;gap:5px">
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:#6f6f6f"><span>棋步品質</span><span>精確度 ${g.accuracy||'—'}%</span></div>
+        ${qualityBar(q)}
+        <div style="font-size:10px;color:#6f6f6f">最佳${q.Best||0} · 失誤${q.Mistake||0} · 大失誤${q.Blunder||0}</div></div>
+      <div style="flex:1;min-width:200px;font-size:12px;color:${badge.verdict==='good'?'#81b64c':badge.verdict==='warn'?'#e8b06a':'#a0a0a0'};line-height:1.55">❝ ${badge.text} ❞</div>
+    </div>
+    <div class="bl" style="align-items:flex-start">
+      <div class="ev" style="height:460px"><div style="flex:1;width:14px;border-radius:4px;overflow:hidden;height:100%;display:flex;flex-direction:column">
+        <div id="evB" style="height:${ebp}%;background:#1a1a1a;transition:height .3s"></div><div id="evW" style="height:${100-ebp}%;background:#f0ede4;transition:height .3s"></div></div>
+        <div id="evN" style="font-size:11px;font-weight:700">${fmtEv(ev)}</div></div>
+      <div class="bw">
+        <div class="evstrip" style="align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:10px;color:#6f6f6f">評估</span>
+          <div style="flex:1;height:4px;background:#1a1a1a;border-radius:2px;overflow:hidden"><div id="evSW" style="height:100%;background:#f0ede4;width:${100-ebp}%;transition:width .3s"></div></div>
+          <span id="evSN" style="font-size:12px;font-weight:700;min-width:36px;text-align:right">${fmtEv(ev)}</span></div>
+        <div class="board" id="revBoard"></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:4px;margin-top:12px">
+          <button class="btn o" data-act="first" style="width:36px;height:36px;font-size:14px">⏮</button>
+          <button class="btn o" data-act="prev" style="width:36px;height:36px;font-size:14px">◀</button>
+          <div id="revCount" style="padding:0 12px;font-size:12px;color:#6f6f6f;min-width:56px;text-align:center">${ri} / ${moves.length}</div>
+          <button class="btn o" data-act="next" style="width:36px;height:36px;font-size:14px">▶</button>
+          <button class="btn o" data-act="last" style="width:36px;height:36px;font-size:14px">⏭</button></div>
+        <div style="text-align:center;font-size:11px;color:#5f6f5a;margin-top:7px">💡 直接在棋盤上走子，即可像 Lichess 一樣自由試探變化（引擎即時評分）</div>
+      </div>
+      <div class="sp">
+        <div class="card" id="exploreBox" style="padding:14px;margin-bottom:10px;display:none;border-color:#2a4a6a;background:#16202c"></div>
+        <div class="card" id="curCard" style="padding:14px;margin-bottom:10px;min-height:118px">${curCardHTML(cur,ev,cl,cmt,g.id)}</div>
+        <div class="card" style="overflow:hidden">
+          <div style="padding:10px 14px;border-bottom:1px solid #3d3a37;font-size:11px;font-weight:600;color:#6f6f6f;text-transform:uppercase">走法記錄</div>
+          <div class="ml" id="revMoves">${pairs.map(pr=>`<div style="display:flex;border-bottom:1px solid #2d2a27">
+            <span style="width:30px;font-size:11px;color:#6f6f6f;padding:7px 0 7px 12px;display:flex;align-items:center">${pr.num}.</span>
+            ${mvBtn(pr.w,pr.wi)}${mvBtn(pr.b,pr.bi)}</div>`).join('')}</div></div>
+      </div></div>${reviewReport(g)}</div>`;
+}
+function curCardHTML(cur,ev,cl,cmt,gid){
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <span style="font-size:20px;font-weight:700;font-family:monospace">${cur?cur.san:'—'}</span>
+      ${cl&&cl.sym?`<span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:${cl.color};background:rgba(0,0,0,.3);border:1px solid ${cl.color}">${cl.sym} ${cl.label}</span>`:''}
+      <span style="margin-left:auto;font-size:13px;font-weight:700">${fmtEv(ev)}</span></div>
+    <p style="font-size:12px;color:#a0a0a0;line-height:1.65;min-height:46px">${cmt}${cur&&cur.best&&/mistake|blunder|inaccuracy/i.test(cur.q||'')?` <span style="color:#1b9e4b">（綠箭頭 = 該走的 ${cur.best}）</span>`:''}</p>
+    ${cur&&/mistake|blunder/i.test(cur.q||'')?`<button class="btn pzjump" data-pzkey="${gid}|${cur.n}" style="margin-top:4px;width:100%;padding:8px;background:#2d3a1e;border:1px solid #4a6030;color:#81b64c;font-size:12px">練習此失誤 →</button>`:''}`;
+}
+function updateReviewMove(ri){
+  const rev=(App.ov.recent||[]).filter(g=>g.moves&&g.moves.length);const g=rev[Math.min(App.rev.gi,rev.length-1)];if(!g)return;
+  const moves=g.moves;ri=Math.max(0,Math.min(ri,moves.length));App.rev.ri=ri;App.rev.explore=null;
+  const cur=ri>0?moves[ri-1]:null;const pos=parseFEN(cur?cur.fen:INIT);
+  let last=null;if(cur&&cur.uci&&cur.uci.length>=4)last={from:algToSq(cur.uci.slice(0,2)),to:algToSq(cur.uci.slice(2,4))};
+  const ev=cur&&cur.evw!=null?cur.evw:0.2;const ebp=Math.max(5,Math.min(95,50-ev*10));const cl=cur?clsOf(cur.q):null;
+  const cmt=cur?moveComment(cur,g):`起始局面 · ${g.eco||''}。白方控制中心，雙方發展棋子。`;
+  const $=id=>document.getElementById(id);
+  if($('revBoard')){$('revBoard').innerHTML=renderBoard(pos.board,{last,arrows:bestArrow(g,ri),onClick:true});wireBoard($('revBoard'),revBoardClick(g));}
+  const eb=$('exploreBox');if(eb)eb.style.display='none';
+  if($('evB'))$('evB').style.height=ebp+'%';if($('evW'))$('evW').style.height=(100-ebp)+'%';if($('evN'))$('evN').textContent=fmtEv(ev);
+  if($('evSW'))$('evSW').style.width=(100-ebp)+'%';if($('evSN'))$('evSN').textContent=fmtEv(ev);
+  if($('revCount'))$('revCount').textContent=ri+' / '+moves.length;
+  const cc=$('curCard');if(cc){cc.style.display='';cc.innerHTML=curCardHTML(cur,ev,cl,cmt,g.id);cc.querySelectorAll('.pzjump').forEach(b=>b.onclick=()=>gotoPuzzle({key:b.dataset.pzkey}));}
+  document.querySelectorAll('#revMoves [data-ri]').forEach(b=>{const on=+b.dataset.ri===ri;
+    b.style.fontWeight=on?'700':'400';b.style.color=on?'#81b64c':'#c5c5c5';b.style.background=on?'rgba(129,182,76,.1)':'transparent';});
+}
+function moveComment(m,g){
+  if(!m)return '';
+  const cl=clsOf(m.q);
+  if(m.loss!=null&&/mistake|blunder|inaccuracy/i.test(m.q||'')){
+    return `你走了 <b style="color:#e8e8e8">${m.san}</b>（${cl?cl.label:m.q}）。引擎建議 <b style="color:#81b64c">${m.best||'—'}</b>，這步丟了約 ${(m.loss/100).toFixed(1)}。`;}
+  if(m.best&&m.san!==m.best)return `${m.san}。引擎最佳走法是 ${m.best}。`;
+  return `${m.san} — 不錯的一步。`;
+}
+//==================== 復盤探索（像 Lichess 分析：自由試走法）====================
+// 點棋盤上「該方可動的子」即進入探索；之後可自由走兩邊，引擎即時評估，可收回 / 回到對局。
+function revBoardClick(g){return sq=>{
+  let ex=App.rev.explore;
+  if(!ex){
+    const ri=App.rev.ri,cur=ri>0?g.moves[ri-1]:null,pos=parseFEN(cur?cur.fen:INIT),pc=pos.board[sq];
+    if(!(pc&&((pc===pc.toUpperCase())===(pos.turn==='w'))))return;   // 點到不可動的子：忽略，不進探索
+    ex=App.rev.explore={pos,line:[],sel:sq,leg:legal(pos,sq),last:null,eval:null,evaluating:false,baseRi:ri};
+    paintExplore(g);return;
+  }
+  if(ex.sel!==null&&ex.leg.includes(sq)){
+    const san=moveSan(ex.pos,ex.sel,sq);ex.last={from:ex.sel,to:sq};
+    ex.pos=applyMove(ex.pos,ex.sel,sq);
+    ex.line.push({san,fen:boardToFEN(ex.pos),from:ex.last.from,to:ex.last.to});
+    ex.sel=null;ex.leg=[];ex.eval=null;paintExplore(g);fetchExploreEval(g);return;
+  }
+  if(ex.sel===sq){ex.sel=null;ex.leg=[];paintExplore(g);return;}
+  const pc=ex.pos.board[sq];
+  if(pc&&((pc===pc.toUpperCase())===(ex.pos.turn==='w'))){ex.sel=sq;ex.leg=legal(ex.pos,sq);}else{ex.sel=null;ex.leg=[];}
+  paintExplore(g);
+};}
+function paintExplore(g){
+  const ex=App.rev.explore,$=id=>document.getElementById(id),board=$('revBoard');if(!ex||!board)return;
+  const arrows=[];
+  if(ex.eval&&ex.eval.best_uci&&ex.eval.best_uci.length>=4)arrows.push({from:algToSq(ex.eval.best_uci.slice(0,2)),to:algToSq(ex.eval.best_uci.slice(2,4)),color:'#3692e7'});
+  board.innerHTML=renderBoard(ex.pos.board,{sel:ex.sel,leg:ex.leg,last:ex.last,onClick:true,arrows});
+  wireBoard(board,revBoardClick(g));
+  const ev=ex.eval?ex.eval.ev:null;
+  if(ev!=null){const ebp=Math.max(5,Math.min(95,50-ev*10));
+    if($('evB'))$('evB').style.height=ebp+'%';if($('evW'))$('evW').style.height=(100-ebp)+'%';if($('evN'))$('evN').textContent=fmtEv(ev);
+    if($('evSW'))$('evSW').style.width=(100-ebp)+'%';if($('evSN'))$('evSN').textContent=fmtEv(ev);}
+  const cc=$('curCard');if(cc)cc.style.display='none';
+  const box=$('exploreBox');if(box){box.style.display='block';box.innerHTML=exploreBoxHTML(g);wireExploreBox(g);}
+}
+function exploreBoxHTML(g){
+  const ex=App.rev.explore,ev=ex.eval;
+  const sans=ex.line.map((m,i)=>`<span style="color:#cdd5dd">${m.san}</span>`).join(' ');
+  let evLine='';
+  if(ev&&ev.over)evLine=`<div style="font-size:12px;color:#a0a0a0;margin-bottom:8px">🏁 局面已結束（${ev.result||''}）</div>`;
+  else if(ev)evLine=`<div style="font-size:12px;color:#a0a0a0;margin-bottom:8px">引擎評估 <b style="color:${ev.ev>=0?'#cdd5dd':'#e0a0a0'}">${ev.mate?'#':''}${fmtEv(ev.ev)}</b>${ev.best_san?` · 最佳 <b style="color:#3692e7">${ev.best_san}</b>`:''}${ev.line&&ev.line.length?`<div style="font-size:11px;color:#6f6f6f;margin-top:2px;font-family:monospace">主線 ${ev.line.join(' ')}</div>`:''}${ev.line2&&ev.line2.length?`<div style="font-size:11px;color:#5a6a7a;margin-top:1px;font-family:monospace">次選 ${ev.line2.join(' ')}</div>`:''}</div>`;
+  else if(ex.line.length)evLine=`<div style="font-size:11px;color:#6f6f6f;margin-bottom:8px">引擎評估中…</div>`;
+  return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
+      <span style="font-size:12px;font-weight:700;color:#3692e7">🔬 探索模式</span>
+      <span style="font-size:11px;color:#6f6f6f">試走法 · 非實戰，不影響紀錄</span></div>
+    <div style="font-size:14px;font-family:monospace;line-height:1.7;min-height:22px;margin-bottom:8px">${sans||'<span style="color:#6f6f6f;font-size:12px;font-family:inherit">在棋盤上走子，試試「如果這樣下會怎樣」…</span>'}</div>
+    ${evLine}
+    <div style="display:flex;gap:6px">
+      <button class="btn o" id="exTake" style="flex:1;padding:7px;font-size:12px"${ex.line.length?'':' disabled'}>← 收回一步</button>
+      <button class="btn o" id="exReset" style="flex:1;padding:7px;font-size:12px">↩ 回到實戰</button></div>`;
+}
+function wireExploreBox(g){
+  const $=id=>document.getElementById(id);
+  const t=$('exTake');if(t)t.onclick=()=>{const ex=App.rev.explore;if(!ex||!ex.line.length)return;
+    ex.line.pop();const prev=ex.line[ex.line.length-1];
+    const baseCur=ex.baseRi>0?g.moves[ex.baseRi-1]:null;
+    ex.pos=parseFEN(prev?prev.fen:(baseCur?baseCur.fen:INIT));
+    ex.last=prev?{from:prev.from,to:prev.to}:null;ex.sel=null;ex.leg=[];ex.eval=null;
+    paintExplore(g);if(ex.line.length)fetchExploreEval(g);};
+  const r=$('exReset');if(r)r.onclick=()=>{App.rev.explore=null;updateReviewMove(App.rev.ri);};
+}
+async function fetchExploreEval(g){
+  const ex=App.rev.explore;if(!ex)return;const fen=boardToFEN(ex.pos);ex._tok=fen;
+  try{const r=await getJSON('/api/eval?fen='+encodeURIComponent(fen));
+    if(ex!==App.rev.explore||ex._tok!==fen)return;                    // 局面已變，丟棄過期結果
+    if(r&&r.over)ex.eval={ev:0,over:true,result:r.result,best_uci:null,best_san:null,line:[]};
+    else if(r&&r.lines&&r.lines.length){const a=r.lines[0],b=r.lines[1];
+      ex.eval={ev:a.ev,mate:a.mate,best_uci:a.best_uci,best_san:a.best_san,line:a.line,line2:b?b.line:null};}
+    paintExplore(g);
+  }catch(e){}
+}
+// 復盤報告內互動鈕（先猜 / 練習 / 我懂了 / 看這手）— 復盤與紀錄兩處共用
+function wireReportButtons(g,ctx){
+  document.querySelectorAll('.gbtn').forEach(b=>b.onclick=()=>{try{localStorage.setItem('chaiss_guess_'+g.id,b.dataset.guess);}catch(e){}render();});
+  document.querySelectorAll('.pzjump').forEach(b=>b.onclick=()=>gotoPuzzle({key:b.dataset.pzkey}));
+  document.querySelectorAll('.pzcat').forEach(b=>b.onclick=()=>gotoPuzzle({cat:b.dataset.pzcat}));
+  document.querySelectorAll('.ackb').forEach(b=>b.onclick=async()=>{b.textContent='送出中…';try{await fetch('/api/rules/'+b.dataset.ack+'/ack',{method:'POST'});App.ov=await getJSON('/api/overview');}catch(e){}render();});
+  if(ctx==='archive')document.querySelectorAll('.jumpb').forEach(b=>b.onclick=()=>{
+    const rev=(App.ov.recent||[]).filter(x=>x.moves&&x.moves.length),gi=rev.findIndex(x=>x.id===g.id);
+    if(gi>=0){App.rev.gi=gi;App.rev.ri=+b.dataset.ri;App.rev.explore=null;go('review');}
+    else alert('這盤較舊、逐手重播未載入；報告仍可在此檢視。');});
+}
+//==================== 視圖：復盤紀錄（歸檔：所有對局的 7 點報告）====================
+function vArchive(){
+  const games=(App.games||[]).filter(g=>g.analyzed);
+  if(!games.length)return `<div class="view anim"><div class="loading">還沒有已分析的對局。先到「對局」下幾盤、系統自動同步分析後，這裡就會列出所有對局的 7 點復盤。</div></div>`;
+  const open=App.arch.open;
+  const card=g=>{
+    const c=resColor(g.result),isOpen=open===g.id,det=App.arch.cache[g.id];
+    const body=!isOpen?'':(det?reviewReport(det):`<div class="loading" style="padding:24px">讀取報告中…</div>`);
+    return `<div class="card" style="margin-bottom:10px;overflow:hidden">
+      <div class="arHead" data-arch="${g.id}" style="display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer">
+        <span style="font-weight:700;font-size:13px;color:${c};width:20px;text-align:center;flex:none">${g.result}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">vs ${g.opp||'—'}</div>
+          <div style="font-size:11px;color:#6f6f6f">${dayLabel(g.played_at)} · ${g.source} · ${(g.eco||'').slice(0,20)||'—'} · 執${g.color||'?'}</div></div>
+        <div style="text-align:right;flex:none"><div style="font-size:10px;color:#6f6f6f">精確度</div><div style="font-size:14px;font-weight:700">${g.accuracy||'—'}%</div></div>
+        <span style="font-size:13px;color:#6f6f6f;width:16px;text-align:center;flex:none">${isOpen?'▾':'▸'}</span></div>
+      ${isOpen?`<div style="border-top:1px solid #3d3a37;padding:0 10px 6px;margin-top:-10px">${body}</div>`:''}</div>`;
+  };
+  return `<div class="view anim" style="max-width:820px">
+    <div style="margin-bottom:16px"><h1>🗂 復盤紀錄</h1>
+      <p style="font-size:12px;color:#6f6f6f;margin-top:4px">所有已分析對局的完整 <b style="color:#a0a0a0">7 點復盤</b>（① 棋盤事實 ② 三轉折 ③ 下得好 ④ 漏洞 ⑤ 規則 ⑥ 訓練 ⑦ 錯誤庫）· 共 <b style="color:#e8e8e8">${games.length}</b> 盤。點任一盤展開完整報告。</p></div>
+    ${games.map(card).join('')}</div>`;
+}
+//==================== 視圖：練習（真實失誤）====================
+function vPuzzle(){
+  const list=App.pz.list;
+  if(!list.length)return `<div class="view anim"><div class="loading">目前沒有可練習的失誤 🎉 先去復盤幾盤就會自動生成。</div></div>`;
+  const i=App.pz.i%list.length;const pz=list[i];const p=App.pz;
+  if(!p.pos)p.pos=parseFEN(pz.fen);
+  const statusBox=()=>{
+    if(p.st==='correct')return `<div style="background:#1e2e14;border:1px solid #4a6030;border-radius:10px;padding:14px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:20px">✅</span><span style="font-size:14px;font-weight:700;color:#81b64c">答對了！</span></div>
+      <p style="font-size:12px;color:#a0c870;line-height:1.65">${pz.alt}</p></div>`;
+    if(p.st==='wrong')return `<div style="background:#2a1414;border:1px solid #4a2020;border-radius:10px;padding:14px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:20px">❌</span><span style="font-size:14px;font-weight:700;color:#ca3431">不對，再試一次！</span></div>
+      <p style="font-size:12px;color:#c87070;margin-bottom:10px">這步不是最佳。看提示或再試。</p>
+      <button class="btn o" id="pzRetry" style="width:100%;padding:8px;background:#3a1a1a;border-color:#4a2020;color:#ca3431;font-size:12px">重新嘗試</button></div>`;
+    if(p.st==='revealed')return `<div style="background:#1a1e2a;border:1px solid #2a3858;border-radius:10px;padding:14px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:20px">💡</span><span style="font-size:14px;font-weight:700;color:#7ab4f5">解答</span></div>
+      <p style="font-size:12px;color:#90a8d0;line-height:1.65">${pz.alt}</p></div>`;
+    return `<div class="card" style="padding:14px;margin-bottom:10px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <div style="width:8px;height:8px;border-radius:50%;background:#f0a050;animation:pulse 1.8s infinite"></div><span style="font-size:13px;font-weight:600">換你了</span></div>
+      <p style="font-size:12px;color:#a0a0a0;line-height:1.65">點棋子再點目標格，找出比 ${pz.bad} 更好的一步。</p></div>`;
+  };
+  const hints=['看看有沒有送子/將軍/吃子。','先確保你的王安全、別急著進攻。',`正解是 ${pz.best}！`];
+  return `<div class="view anim" style="max-width:900px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+      <div><div style="font-size:11px;font-weight:600;color:#6f6f6f;text-transform:uppercase;margin-bottom:4px">失誤重練 · ${i+1} / ${list.length}</div>
+        <h1 style="font-size:15px">${pz.title}</h1></div>
+      <button class="btn o" id="pzNext" style="padding:7px 14px;font-size:12px">下一題 ›</button></div>
+    <div style="background:#2a2218;border:1px solid #4a3a20;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#c8a870;line-height:1.6">🧩 ${pz.desc}</div>
+    <div class="bl" style="align-items:flex-start">
+      ${pz.ev!=null?`<div class="ev" style="height:430px"><div style="flex:1;width:14px;border-radius:4px;overflow:hidden;height:100%;display:flex;flex-direction:column">
+        <div style="height:${Math.max(5,Math.min(95,50-pz.ev*10))}%;background:#1a1a1a"></div><div style="height:${100-Math.max(5,Math.min(95,50-pz.ev*10))}%;background:#f0ede4"></div></div>
+        <div style="font-size:11px;font-weight:700">${fmtEv(pz.ev)}</div></div>`:''}
+      <div class="bw">
+        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#272422;border:1px solid #3d3a37;border-radius:8px;margin-bottom:10px">
+          <div style="width:16px;height:16px;border-radius:50%;background:${p.pos.turn==='w'?'#f0f0f0':'#1c1c1c'};border:2px solid #4a4642"></div>
+          <span style="font-size:13px;font-weight:600">${p.pos.turn==='w'?'白方':'黑方'}走棋</span>
+          <span style="font-size:12px;color:#6f6f6f"> — 找出比 ${pz.bad} 更好的一步</span></div>
+        <div class="board" id="pzBoard"></div>
+        <div style="margin-top:10px;padding:8px 12px;background:#272422;border:1px solid #3d3a37;border-radius:6px;font-size:11px;color:#6f6f6f">📌 相關概念：<span style="color:#81b64c;font-weight:600">${pz.concept}</span></div>
+      </div>
+      <div class="sp">${statusBox()}
+        <div class="card" style="padding:14px;margin-bottom:10px">
+          <div style="font-size:12px;font-weight:600;color:#a0a0a0;margin-bottom:10px">提示 · ${p.hints} / 3</div>
+          ${[0,1,2].map(k=>p.hints>k?`<div style="padding:8px 10px;background:#1e1c1a;border-left:3px solid ${['#3d3a37','#f0a050','#81b64c'][k]};border-radius:0 4px 4px 0;font-size:12px;color:#a0a0a0;margin-bottom:6px">💭 ${hints[k]}</div>`:'').join('')}
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn o" id="pzHint" style="flex:1;padding:8px;font-size:12px">💡 提示</button>
+            <button class="btn o" id="pzSol" style="flex:1;padding:8px;font-size:12px">👁 解答</button></div></div>
+        <button class="btn g" id="pzNext2" style="width:100%;padding:11px;font-size:13px">下一題 →</button>
+      </div></div></div>`;
+}
+//==================== 視圖：進度 / 錯誤週報 ====================
+function vProgress(){
+  const wk=App.prog.weekly;
+  if(App.prog.loading&&!wk)return `<div class="view anim"><div class="loading">讀取週報中…</div></div>`;
+  if(!wk)return `<div class="view anim"><div class="loading">週報暫時讀不到。<button class="chip" data-week="0" style="margin-left:8px">重試</button></div></div>`;
+  const s=wk.summary||{},pf=wk.performance||{},cats=wk.categories||[];
+  const maxCp=Math.max(1,...cats.map(c=>c.total_cp_lost||0));
+  const allCats=cats.filter(c=>c.total_count>0).sort((a,b)=>b.total_cp_lost-a.total_cp_lost);
+  const recurN=(wk.recurring||[]).length,gradN=(wk.graduated_this_week||[]).length;
+  const kpi=(label,val,sub,color)=>`<div class="card" style="padding:16px;flex:1;min-width:130px"><div style="font-size:11px;color:#6f6f6f">${label}</div><div style="font-size:26px;font-weight:800;margin-top:3px;color:${color||'#e8e8e8'}">${val}</div><div style="font-size:11px;color:#6f6f6f;margin-top:2px">${sub}</div></div>`;
+  const bars=cats.map(c=>{
+    const totW=(c.total_cp_lost||0)*100/maxCp,wkW=(c.week_cp_lost||0)*100/maxCp,col=(CAT_META[c.category]||{}).color||'#888',dlt=c.delta_vs_prev_week;
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #2d2a27">
+      <span style="width:8px;height:8px;border-radius:50%;background:${col};flex-shrink:0"></span>
+      <div style="width:88px;font-size:12px;font-weight:600">${c.category}</div>
+      <div style="flex:1;height:10px;background:#1e1c1a;border-radius:5px;overflow:hidden;position:relative">
+        <div style="position:absolute;height:100%;width:${totW}%;background:${col};opacity:.28"></div>
+        <div style="position:absolute;height:100%;width:${wkW}%;background:${col}"></div></div>
+      <div style="width:130px;font-size:11px;color:#a0a0a0;text-align:right">本週 ${c.week_count} · 累計 ${c.total_count}${dlt?` <span style="color:${dlt<0?'#81b64c':'#ca3431'}">${dlt<0?'▼':'▲'}${Math.abs(dlt)}</span>`:''}</div></div>`;
+  }).join('');
+  const sb=st=>{const m={'🔴未掌握':['#ca3431','未掌握'],'🟡鞏固中':['#e8b06a','鞏固中'],'✅已掌握':['#81b64c','已掌握']},x=m[st]||['#888',st||'—'];return `<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;color:${x[0]};border:1px solid ${x[0]};white-space:nowrap">${x[1]}</span>`;};
+  const ord={'🔴未掌握':0,'🟡鞏固中':1,'✅已掌握':2};
+  const rules=(App.ov.rules||[]).slice().sort((a,b)=>(ord[a.status]-ord[b.status])||(b.times_seen-a.times_seen));
+  const dots=n=>'●●●'.slice(0,n)+'○○○'.slice(0,3-n);
+  const ruleRows=rules.map(r=>`<tr>
+    <td>${sb(r.status)}</td>
+    <td style="font-weight:600;max-width:300px">${r.title}<div style="font-size:11px;color:#6f6f6f;margin-top:2px">${r.solution||''}</div></td>
+    <td style="white-space:nowrap"><span style="color:${(CAT_META[r.category]||{}).color||'#888'}">●</span> ${r.category}</td>
+    <td style="text-align:center">${r.times_seen}</td>
+    <td style="text-align:center;letter-spacing:2px;color:#81b64c">${dots(r.clean_streak||0)}</td>
+    <td>${r.status&&r.status.includes('🔴')?`<button class="btn g ackb" data-ack="${r.id}" style="padding:5px 10px;font-size:11px">我懂了</button>`:`<button class="btn o" data-nav="puzzle" style="padding:5px 10px;font-size:11px">去練習</button>`}</td></tr>`).join('')||`<tr><td colspan="6" style="color:#6f6f6f;padding:14px">目前沒有規則 🎉</td></tr>`;
+  const worst=(wk.recurring||[])[0]||cats[0];
+  return `<div class="view anim" style="max-width:1000px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+      <div><h1>📈 進度 · 錯誤週報</h1><p style="font-size:12px;color:#6f6f6f;margin-top:3px">${wk.week_label} · ${s.headline||''}</p></div>
+      <div style="margin-left:auto;display:flex;gap:6px">
+        <button class="chip" data-week="${App.prog.week-1}">‹ 上週</button>
+        <button class="chip ${wk.is_current_week?'on':''}" data-week="0">本週</button>
+        ${App.prog.week<0?`<button class="chip" data-week="${App.prog.week+1}">下週 ›</button>`:''}</div></div>
+    <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap">
+      ${kpi('本週失誤',s.total_mistakes||0,`大失誤 ${s.total_blunders||0} · 共丟 ${s.week_cp_lost||0}cp`,'#f0a050')}
+      ${kpi('本週準確度',(pf.week_accuracy||'—')+'%',`戰績 ${pf.week_record?pf.week_record.w+'–'+pf.week_record.l+'–'+pf.week_record.d:'—'} · 表現趨勢 ${pf.perf_trend||''}`,'#81b64c')}
+      ${kpi('重複病灶',recurN,`本週畢業 ${gradN} 條`,'#ca3431')}</div>
+    ${(pf.platforms||[]).length?`<div style="font-size:12px;color:#a0a0a0;margin:-8px 0 16px;padding:2px 4px">本週各平台表現：${(pf.platforms||[]).map(p=>`<b style="color:#e8e8e8">${p.source}</b> 表現 ${p.perf_elo} vs 帳號 ${p.account_elo} <span style="color:${p.diff>=0?'#81b64c':'#ca3431'};font-weight:700">${p.diff>=0?'▲':'▼'}${Math.abs(p.diff)}</span>（${p.games}局）`).join('　·　')}</div>`:''}
+    <div class="card" style="padding:16px;margin-bottom:16px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px">錯誤類型熱力 · A–H<span style="font-size:11px;color:#6f6f6f;font-weight:400;margin-left:8px">深色=累計，亮色=本週</span></div>
+      ${bars}</div>
+    ${worst&&worst.week_cp_lost?`<div class="card" style="padding:16px;margin-bottom:16px;background:linear-gradient(135deg,#2d3a1e,#202e12);border-color:#4a6030">
+      <div style="font-size:12px;font-weight:700;color:#81b64c;margin-bottom:4px">🎯 本週最該補：${worst.category}</div>
+      <div style="font-size:14px;font-weight:700;margin-bottom:4px">${worst.top_reason||worst.title}</div>
+      <div style="font-size:12px;color:#a0c870;margin-bottom:10px">訓練建議：${worst.advice||''}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${worst.train_cc?`<a class="btn o" href="${worst.train_cc}" target="_blank" style="padding:7px 12px;font-size:12px;text-decoration:none">chess.com ↗</a>`:''}
+        ${worst.train_li?`<a class="btn o" href="${worst.train_li}" target="_blank" style="padding:7px 12px;font-size:12px;text-decoration:none">lichess ↗</a>`:''}
+        <button class="btn g" data-nav="puzzle" style="padding:7px 12px;font-size:12px">去練習 →</button></div></div>`:''}
+    ${allCats.length?`<div class="card" style="overflow:hidden;margin-bottom:16px">
+      <div style="padding:12px 16px;border-bottom:1px solid #3d3a37;font-size:13px;font-weight:700">📚 學習建議 · 依你<b style="color:#81b64c">所有</b>錯誤累計（按漏分排序）</div>
+      <div style="padding:2px 16px 12px">${allCats.map(c=>`<div style="display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid #2d2a27">
+        <span style="width:9px;height:9px;border-radius:50%;background:${(CAT_META[c.category]||{}).color||'#888'};margin-top:5px;flex-shrink:0"></span>
+        <div style="flex:1"><div style="font-size:13px;font-weight:700">${c.category} <span style="font-size:11px;color:#6f6f6f;font-weight:400">· 累計 ${c.total_count} 局 · 丟 ${c.total_cp_lost}cp${c.is_recurring?' · 🔁 重複病灶':''}</span></div>
+          <div style="font-size:12px;color:#a0c870;margin-top:3px">💡 ${c.advice||''}</div>
+          ${c.top_reason?`<div style="font-size:11px;color:#6f6f6f;margin-top:2px">本週最常：${c.top_reason}</div>`:''}</div>
+        <button class="btn o" data-nav="puzzle" style="padding:5px 11px;font-size:11px;white-space:nowrap;flex-shrink:0">去練習</button></div>`).join('')}</div></div>`:''}
+    <div class="card" style="overflow:hidden">
+      <div style="padding:12px 16px;border-bottom:1px solid #3d3a37;font-size:13px;font-weight:700">規則追蹤（不二過）· 🔴 排最前</div>
+      <div style="overflow-x:auto"><table class="rgt"><thead><tr><th>狀態</th><th>規則</th><th>類型</th><th>累計</th><th>畢業</th><th></th></tr></thead><tbody>${ruleRows}</tbody></table></div></div>
+  </div>`;
+}
+//==================== 主渲染 + 事件 ====================
+function render(){
+  document.querySelectorAll('.nbtn').forEach(b=>b.classList.toggle('on',b.dataset.nav===App.sc));
+  const app=document.getElementById('app');
+  if(App.sc==='dashboard')app.innerHTML=vDashboard();
+  else if(App.sc==='play')app.innerHTML=vPlay();
+  else if(App.sc==='review')app.innerHTML=vReview();
+  else if(App.sc==='archive')app.innerHTML=vArchive();
+  else if(App.sc==='puzzle')app.innerHTML=vPuzzle();
+  else if(App.sc==='progress')app.innerHTML=vProgress();
+  wireView();
+}
+function go(sc){App.sc=sc;if(sc==='review'){App.rev.ri=0;App.rev.explore=null;}render();if(sc==='progress')loadWeekly();}
+async function loadWeekly(){
+  if(App.prog.loading)return;
+  if(App.prog.weekly&&App.prog.weekLoaded===App.prog.week)return;
+  App.prog.loading=true;
+  try{App.prog.weekly=await getJSON('/api/weekly?week='+App.prog.week);App.prog.weekLoaded=App.prog.week;}
+  catch(e){App.prog.weekly=null;}
+  App.prog.loading=false;
+  if(App.sc==='progress')render();
+}
+function wireView(){
+  // nav-ish buttons inside views
+  document.querySelectorAll('[data-nav]').forEach(b=>{if(b.classList.contains('nbtn'))return;b.onclick=()=>go(b.dataset.nav);});
+  document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>{
+    const rev=(App.ov.recent||[]).filter(g=>g.moves&&g.moves.length);
+    const gi=rev.findIndex(g=>g.id===b.dataset.review);App.rev.gi=gi<0?0:gi;App.rev.ri=0;go('review');});
+  if(App.sc==='play'){
+    const p=App.play;const bd=document.getElementById('playBoard');
+    const canMove=!p.thinking&&!p.over&&p.pos&&p.pos.turn==='w';
+    bd.innerHTML=renderBoard(p.pos.board,{sel:p.sel,leg:p.leg,last:p.last,onClick:canMove});
+    if(canMove)wireBoard(bd,sq=>{
+      if(p.sel!==null&&p.leg.includes(sq)){playMove(p.sel,sq);return;}
+      if(p.sel===sq){p.sel=null;p.leg=[];render();return;}
+      const pc=p.pos.board[sq];if(pc&&pc===pc.toUpperCase()){p.sel=sq;p.leg=legal(p.pos,sq);}else{p.sel=null;p.leg=[];}render();});
+    document.querySelectorAll('[data-skill]').forEach(b=>b.onclick=()=>{App.play.skill=+b.dataset.skill;render();});
+    const reset=()=>{Object.assign(App.play,{pos:parseFEN(INIT),sel:null,leg:[],last:null,hist:[],thinking:false,over:false,result:null});render();};
+    const ng=document.getElementById('newGame'),ng2=document.getElementById('newGame2');if(ng)ng.onclick=reset;if(ng2)ng2.onclick=reset;
+    const rs=document.getElementById('resign');if(rs)rs.onclick=()=>{App.play.over=true;App.play.result='你投降了';render();};
+  }
+  if(App.sc==='review'){
+    const rev=(App.ov.recent||[]).filter(g=>g.moves&&g.moves.length);const g=rev[Math.min(App.rev.gi,rev.length-1)];
+    if(g){
+      document.querySelectorAll('#revMoves [data-ri], .jumpb').forEach(b=>b.onclick=()=>updateReviewMove(+b.dataset.ri));
+      document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const t=App.rev.ri,n=g.moves.length;updateReviewMove(b.dataset.act==='first'?0:b.dataset.act==='prev'?t-1:b.dataset.act==='next'?t+1:n);});
+      document.querySelectorAll('[data-gi]').forEach(b=>b.onclick=()=>{App.rev.gi=+b.dataset.gi;App.rev.ri=0;App.rev.explore=null;render();});
+      document.querySelectorAll('.gbtn').forEach(b=>b.onclick=()=>{try{localStorage.setItem('chaiss_guess_'+g.id,b.dataset.guess);}catch(e){}render();});
+      document.querySelectorAll('.pzjump').forEach(b=>b.onclick=()=>gotoPuzzle({key:b.dataset.pzkey}));
+      document.querySelectorAll('.pzcat').forEach(b=>b.onclick=()=>gotoPuzzle({cat:b.dataset.pzcat}));
+      document.querySelectorAll('.ackb').forEach(b=>b.onclick=async()=>{b.textContent='送出中…';try{await fetch('/api/rules/'+b.dataset.ack+'/ack',{method:'POST'});App.ov=await getJSON('/api/overview');}catch(e){}render();});
+      if(App.rev.explore)paintExplore(g);
+      else{const ri=Math.max(0,Math.min(App.rev.ri,g.moves.length));const cur=ri>0?g.moves[ri-1]:null;
+        const pos=parseFEN(cur?cur.fen:INIT);let last=null;if(cur&&cur.uci&&cur.uci.length>=4)last={from:algToSq(cur.uci.slice(0,2)),to:algToSq(cur.uci.slice(2,4))};
+        const rb=document.getElementById('revBoard');if(rb){rb.innerHTML=renderBoard(pos.board,{last,arrows:bestArrow(g,ri),onClick:true});wireBoard(rb,revBoardClick(g));}}}
+  }
+  if(App.sc==='archive'){
+    document.querySelectorAll('[data-arch]').forEach(b=>b.onclick=async()=>{const id=b.dataset.arch;
+      if(App.arch.open===id){App.arch.open=null;render();return;}
+      App.arch.open=id;render();
+      if(!App.arch.cache[id]){try{App.arch.cache[id]=await getJSON('/api/game/'+id);}catch(e){App.arch.cache[id]=(App.ov.recent||[]).find(x=>x.id===id)||null;}render();}});
+    if(App.arch.open&&App.arch.cache[App.arch.open])wireReportButtons(App.arch.cache[App.arch.open],'archive');
+  }
+  if(App.sc==='progress'){
+    document.querySelectorAll('[data-week]').forEach(b=>b.onclick=()=>{App.prog.week=+b.dataset.week;loadWeekly();});
+    document.querySelectorAll('.ackb').forEach(b=>b.onclick=async()=>{b.textContent='送出中…';try{await fetch('/api/rules/'+b.dataset.ack+'/ack',{method:'POST'});App.ov=await getJSON('/api/overview');App.prog.weekly=null;loadWeekly();}catch(e){}});
+  }
+  if(App.sc==='puzzle'){
+    const list=App.pz.list;if(!list.length)return;const i=App.pz.i%list.length;const pz=list[i];const p=App.pz;
+    if(!p.pos)p.pos=parseFEN(pz.fen);
+    const bd=document.getElementById('pzBoard');
+    const last=p.st!=='thinking'?p.last:null;
+    bd.innerHTML=renderBoard(p.pos.board,{sel:p.st==='thinking'?p.sel:null,leg:p.st==='thinking'?p.leg:[],last,onClick:p.st==='thinking'});
+    if(p.st==='thinking')wireBoard(bd,sq=>{
+      if(p.sel!==null&&p.leg.includes(sq)){
+        const tgt=sanTarget(pz.best,p.pos.turn);const movedPc=(p.pos.board[p.sel]||'').toUpperCase();
+        const ok=tgt&&sq===tgt.to&&movedPc===tgt.pt;
+        p.last={from:p.sel,to:sq};p.st=ok?'correct':'wrong';p.sel=null;p.leg=[];render();return;}
+      if(p.sel===sq){p.sel=null;p.leg=[];render();return;}
+      const pc=p.pos.board[sq];const isW=pc&&pc===pc.toUpperCase();
+      if(pc&&((p.pos.turn==='w'&&isW)||(p.pos.turn==='b'&&!isW))){p.sel=sq;p.leg=legal(p.pos,sq);}else{p.sel=null;p.leg=[];}render();});
+    const next=()=>{App.pz.i=(App.pz.i+1)%list.length;Object.assign(App.pz,{st:'thinking',hints:0,sel:null,leg:[],last:null,pos:parseFEN(list[App.pz.i%list.length].fen)});render();};
+    const bn=document.getElementById('pzNext'),bn2=document.getElementById('pzNext2');if(bn)bn.onclick=next;if(bn2)bn2.onclick=next;
+    const bh=document.getElementById('pzHint');if(bh)bh.onclick=()=>{App.pz.hints=Math.min(3,App.pz.hints+1);render();};
+    const bs=document.getElementById('pzSol');if(bs)bs.onclick=()=>{App.pz.st='revealed';render();};
+    const br=document.getElementById('pzRetry');if(br)br.onclick=()=>{Object.assign(App.pz,{st:'thinking',sel:null,leg:[],last:null});render();};
+  }
+}
+document.querySelectorAll('.nbtn').forEach(b=>b.onclick=()=>go(b.dataset.nav));
+load();
+</script>
 </body></html>

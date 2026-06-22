@@ -4,11 +4,22 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-import db, engine, sources, learning
-
 HERE = os.path.dirname(__file__)
+
+def _load_env():
+    """讀本機 app/.env（已 gitignore），把祕密（如 LICHESS_TOKEN）放進環境變數。"""
+    p = os.path.join(HERE, ".env")
+    if os.path.exists(p):
+        for line in open(p):
+            s = line.strip()
+            if s and not s.startswith("#") and "=" in s:
+                k, v = s.split("=", 1); os.environ.setdefault(k.strip(), v.strip())
+_load_env()
+
+import db, engine, sources, learning, play, weekly as weekly_report
+
 USER_CC = os.environ.get("CHESSCOM_USER", "hsepherd")
-USER_LI = os.environ.get("LICHESS_USER", "")   # 之後填你的 lichess 帳號就會一起抓
+USER_LI = os.environ.get("LICHESS_USER", "")   # 你的 lichess 帳號
 
 app = FastAPI(title="Chess Coach")
 db.init()
@@ -57,6 +68,22 @@ def sync(limit: int = 3):
     c.close()
     return {"added": added, "analyzed": analyzed}
 
+@app.post("/api/reanalyze")
+def reanalyze(limit: int = 8):
+    """重跑最近 limit 盤的引擎分析（補上逐手棋譜/估分），不動學習迴路、不重複計次。"""
+    c = db.conn()
+    rows = c.execute("SELECT id,pgn FROM games WHERE pgn!='' ORDER BY played_at DESC LIMIT ?",
+                     (limit,)).fetchall()
+    done = 0
+    for row in rows:
+        try:
+            a = engine.analyze_pgn(row["pgn"], me=USER_CC)
+            db.save_analysis(c, row["id"], a); c.commit(); done += 1
+        except Exception as e:
+            print("reanalyze fail", row["id"], e)
+    c.close()
+    return {"reanalyzed": done}
+
 @app.post("/api/rules/{rid}/ack")
 def ack(rid: str):
     c = db.conn(); learning.acknowledge(c, rid); c.commit(); c.close()
@@ -92,6 +119,8 @@ def overview():
                actual, best, fen FROM mistakes WHERE game_id=? ORDER BY loss DESC""", (g["id"],)).fetchall()]
         gg = dict(g); gg["quality"] = json.loads(g["quality"]) if g["quality"] else {}
         gg["mistakes"] = ms
+        gg["moves"] = json.loads(g["moves"]) if g["moves"] else []
+        gg["game_elo"] = g["game_elo"] or 0
         import datetime
         gg["day"] = datetime.datetime.utcfromtimestamp(g["played_at"]).strftime("%m/%d")
         recent.append(gg)
@@ -119,5 +148,90 @@ def games():
     c = db.conn()
     rows = [dict(g) for g in c.execute("SELECT id,source,played_at,color,result,my_elo,opp,opp_elo,eco,url,accuracy,analyzed FROM games ORDER BY played_at DESC").fetchall()]
     c.close(); return rows
+
+@app.get("/api/weekly")
+def weekly(week: int = 0):
+    """錯誤追蹤週報（純讀）。week=0 本週、-1 上週。"""
+    c = db.conn()
+    try: return JSONResponse(weekly_report.build(c, week))
+    finally: c.close()
+
+@app.get("/api/bot/move")
+def bot_move(fen: str, skill: int = 3):
+    """站內對弈：Stockfish 回一步。"""
+    try: return engine.best_move(fen, skill=skill)
+    except Exception as e: return JSONResponse({"error": str(e)}, status_code=500)
+
+@app.get("/api/eval")
+def api_eval(fen: str):
+    """復盤探索：給 FEN 回引擎評估 + 主線（前端試走法用）。"""
+    try: return engine.eval_fen(fen)
+    except Exception as e: return JSONResponse({"error": str(e)}, status_code=500)
+
+@app.get("/api/game/{gid}")
+def game_detail(gid: str):
+    """單局完整資料（逐手棋譜 + 失誤 + 品質）：給復盤紀錄歸檔展開用。"""
+    c = db.conn()
+    try:
+        g = c.execute("SELECT * FROM games WHERE id=?", (gid,)).fetchone()
+        if not g: return JSONResponse({"error": "not found"}, status_code=404)
+        ms = [dict(m) for m in c.execute(
+            """SELECT movenum, cat, category, loss, before_ev AS before, after_ev AS after,
+               actual, best, fen FROM mistakes WHERE game_id=? ORDER BY loss DESC""", (gid,)).fetchall()]
+        gg = dict(g)
+        gg["quality"] = json.loads(g["quality"]) if g["quality"] else {}
+        gg["mistakes"] = ms
+        gg["moves"] = json.loads(g["moves"]) if g["moves"] else []
+        gg["game_elo"] = g["game_elo"] or 0
+        import datetime
+        gg["day"] = datetime.datetime.utcfromtimestamp(g["played_at"]).strftime("%m/%d")
+        return JSONResponse(gg)
+    finally:
+        c.close()
+
+# ---- 站內對弈（Lichess Board API）----
+@app.get("/play")
+def play_page(): return FileResponse(os.path.join(HERE, "static", "play.html"))
+
+@app.get("/api/play/status")
+def play_status():
+    gid = None
+    if play.has_token():
+        try: gid = play.current_game()
+        except Exception: pass
+    return {"enabled": play.has_token(), "current": gid}
+
+@app.post("/api/play/new")
+def play_new(level: int = 2, color: str = "random"):
+    return {"id": play.challenge_ai(level, color)}
+
+@app.get("/api/play/state/{gid}")
+def play_state(gid: str):
+    return play.get_state(gid)
+
+@app.post("/api/play/move/{gid}/{uci}")
+def play_move(gid: str, uci: str):
+    return {"ok": play.make_move(gid, uci)}
+
+@app.post("/api/play/resign/{gid}")
+def play_resign(gid: str):
+    play.resign(gid); return {"ok": True}
+
+@app.post("/api/play/seek")
+def play_seek(minutes: int = 10, inc: int = 0):
+    play.seek_human(minutes, inc); return {"ok": True}
+
+@app.post("/api/play/seek/cancel")
+def play_seek_cancel():
+    play.cancel_seek(); return {"ok": True}
+
+@app.get("/api/play/games")
+def play_games():
+    try: return {"ids": play.playing_ids()}
+    except Exception: return {"ids": []}
+
+@app.post("/api/play/cleanup")
+def play_cleanup():
+    play.cancel_seek(); return {"resigned": play.resign_all()}
 
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
